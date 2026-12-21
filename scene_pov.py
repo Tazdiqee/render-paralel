@@ -149,5 +149,5 @@ hand_l.rotation_euler=(0,0,0); hand_l.keyframe_insert("rotation_euler",frame=156
 hand_r.location=(0.34,0.78,-0.30); hand_r.keyframe_insert("location",frame=1)
 hand_r.keyframe_insert("location",frame=144)
 
-bpy.ops.wm.save_as_mainfile(filepath="/home/hatch/workspace/blender-contoh/contoh-pov.blend")
+bpy.ops.wm.save_as_mainfile(filepath="contoh-pov.blend")
 print("POV SCENE OK")
