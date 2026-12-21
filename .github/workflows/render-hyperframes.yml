@@ -1,0 +1,102 @@
+name: Render HyperFrames Paralel
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Total durasi render (detik)"
+        default: "58"
+      shards:
+        description: "Jumlah mesin paralel (maks 20)"
+        default: "10"
+      resolution:
+        description: "Preset resolusi HyperFrames (kosong = asli komposisi 720x1280, portrait = 1080x1920)"
+        default: ""
+      quality:
+        description: "Kualitas: draft / looks / delivery"
+        default: "looks"
+
+jobs:
+  siapkan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.hitung.outputs.matrix }}
+    steps:
+      - id: hitung
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          dur = float("${{ inputs.duration }}")
+          n = max(1, min(20, int("${{ inputs.shards }}")))
+          seg = dur / n
+          items = []
+          for i in range(n):
+              start = round(i * seg, 3)
+              end = round(dur if i == n - 1 else (i + 1) * seg, 3)
+              items.append({"i": i, "start": start, "end": end})
+          print("matrix=" + json.dumps({"include": items}))
+          PY
+
+  render:
+    needs: siapkan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.siapkan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cache npm + browser HyperFrames
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/hyperframes
+            ~/.cache/puppeteer
+          key: hyperframes-${{ runner.os }}-0.10.58
+      - name: Install dependensi sistem
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 > /dev/null
+      - name: Render segmen ${{ matrix.i }} (${{ matrix.start }}-${{ matrix.end }}s)
+        run: |
+          RES=""
+          if [ -n "${{ inputs.resolution }}" ]; then RES="--resolution ${{ inputs.resolution }}"; fi
+          npx --yes hyperframes@0.10.58 render nara \
+            --start ${{ matrix.start }} --end ${{ matrix.end }} \
+            --quality ${{ inputs.quality }} $RES \
+            --workers 4 --no-browser-gpu \
+            -o seg-${{ matrix.i }}.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 seg-${{ matrix.i }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: segmen-${{ matrix.i }}
+          path: seg-${{ matrix.i }}.mp4
+          retention-days: 7
+
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: segmen-*
+          merge-multiple: true
+      - name: Gabung stream-copy + mux audio
+        run: |
+          ls seg-*.mp4 | sort -t- -k2 -n | sed "s/^/file '/;s/$/'/" > daftar.txt
+          cat daftar.txt
+          ffmpeg -y -f concat -safe 0 -i daftar.txt -i nara/assets/bgm.wav \
+            -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k \
+            -t ${{ inputs.duration }} -movflags +faststart hasil.mp4
+          ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate -show_entries format=duration,size -of default=noprint_wrappers=1 hasil.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasil-render-hyperframes
+          path: hasil.mp4
+          retention-days: 14
