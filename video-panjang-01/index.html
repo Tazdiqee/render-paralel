@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-Black.woff2') format('woff2');font-weight:900}
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-ExtraBold.woff2') format('woff2');font-weight:800}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e9e7e2}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:'Nunito',sans-serif;background:#e9e7e2}
+#stage{position:absolute;inset:0;width:1920px;height:1080px}
+#badge{position:absolute;top:34px;right:40px;background:#0f766e;color:#fff;font-weight:900;font-size:25px;letter-spacing:1.5px;padding:12px 20px;border-radius:16px;text-align:center;line-height:1.15;box-shadow:0 4px 14px rgba(30,40,50,.25)}
+#card{position:absolute;top:34px;left:40px;max-width:760px;background:rgba(255,255,255,.96);border-radius:22px;padding:20px 28px 22px;box-shadow:0 6px 22px rgba(30,40,50,.22)}
+#card .kicker{color:#0f766e;font-weight:900;font-size:26px;letter-spacing:2.5px}
+#card .title{color:#1c2b33;font-weight:900;font-size:46px;line-height:1.08;margin-top:4px}
+#headline{position:absolute;top:64px;left:56px;width:70%;color:#17303a;font-weight:900;font-size:104px;line-height:1.04;text-shadow:0 3px 0 rgba(255,255,255,.85),0 0 22px rgba(255,255,255,.75)}
+#headline .hl{background:#0f766e;color:#fff;padding:2px 18px;border-radius:14px}
+#subline{position:absolute;top:330px;left:48px;color:#0f766e;font-weight:900;font-size:54px;line-height:1.12;background:rgba(255,255,255,.92);padding:8px 22px;border-radius:16px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#concept{position:absolute;top:412px;left:60px;color:#5b6b72;font-weight:800;font-size:34px}
+#tagline{display:none}
+#subtitle{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:1500px;background:rgba(15,35,45,.88);color:#fff;font-weight:800;font-size:40px;line-height:1.2;padding:16px 34px;border-radius:999px;text-align:center;white-space:nowrap}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="497.14" data-width="1920" data-height="1080" data-fps="30">
+<canvas id="stage" width="1920" height="1080"></canvas>
+<div id="vignette"></div>
+<div id="badge">HOW AMERICAN<br>HOMES WORK</div>
+<div id="card"><div class="kicker"></div><div class="title"></div></div>
+<div id="headline"></div><div id="subline"></div><div id="concept"></div>
+<div id="subtitle"></div>
+<div id="tagline">Small spaces. Hidden problems. Real costs.</div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script type="module">
+import * as THREE from './assets/three.module.js';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import * as SkeletonUtils from './assets/SkeletonUtils.js';
+
+/* ===== deterministic helpers ===== */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+const seg=(t,a,b)=>smooth((t-a)/(b-a));
+let seed=1234567; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+
+const DUR=497.14;
+/* Timing final terkunci VO Iapetus asli (act01..12.wav): VO mulai +0,3 dtk,
+   jeda antar-act 0,6 dtk, ekor 1,5 dtk. Total 497,14 dtk = 8:17.
+   Scene dianimasikan di timeline desain 592 dtk, di-warp per act ke BOUNDS. */
+const BOUNDS=[0,43.76,81.64,117.53,155.52,201.41,239.29,278.53,318.49,358.42,394.26,447.58,497.14];
+const DESIGN=[0,48,95,141,190,243,295,345,391,440,486,536,592];
+const SHOTS=DESIGN;
+function warp(t){
+  t=clamp(t,0,DUR-0.001);
+  let i=0;while(i<11&&t>=BOUNDS[i+1])i++;
+  return DESIGN[i]+(t-BOUNDS[i])/(BOUNDS[i+1]-BOUNDS[i])*(DESIGN[i+1]-DESIGN[i]);
+}
+/* Subtitle pil per frasa, timing dari word-timestamp VO asli (tools/make-cues.py) */
+const CUES=[[0.3, 1.35, "Five people."], [1.64, 2.57, "One bathroom."], [2.75, 4.57, "Three hundred square feet."], [5.04, 6.83, "Where does everybody sleep?"], [7.44, 9.74, "That is the whole puzzle of this home,"], [9.74, 14.31, "and we are going to solve it room by room, bed by bed."], [14.74, 19.41, "First, an honest note: this is an animated concept, not a real house."], [19.44, 20.55, "Nobody lives here yet."], [20.86, 24.04, "We designed it on purpose to test one question \u2014"], [24.04, 27.58, "can a family of five actually sleep, cook, wash,"], [27.58, 30.33, "and get out the door in a space this small?"], [31.06, 32.04, "By the end of this tour,"], [32.04, 34.75, "you will see exactly where all five people sleep,"], [35.1, 36.82, "what the morning bathroom line looks like,"], [36.82, 39.07, "and what this kind of home might cost."], [39.7, 41.35, "Some of it works surprisingly well."], [41.6, 43.15, "Some of it, honestly, does not."], [43.76, 44.79, "Start with the shape."], [45.12, 48.33, "The home is twelve feet wide and twenty-five feet long."], [48.56, 51.57, "Twelve times twenty-five is three hundred square feet,"], [51.62, 53.67, "with ceilings about nine feet high."], [54.32, 57.79, "That long, narrow rectangle decides almost everything."], [57.87, 59.97, "There is no room for a wide hallway,"], [59.98, 63.27, "so the rooms line up in a row: living space at the front,"], [63.48, 65.11, "kitchen and bathroom in the middle,"], [65.14, 66.71, "and the kids' bedroom at the back."], [67.04, 68.39, "That order is deliberate."], [68.88, 70.49, "The bathroom sits in the middle,"], [70.5, 73.85, "so at night the kids walk a few steps from their room to reach it."], [74.0, 75.93, "They never have to climb past their parents' bed."], [76.54, 78.67, "Keep that front-to-back order in mind."], [78.8, 80.93, "We will walk it in exactly that sequence."], [81.64, 84.57, "We begin at the front door, in the living room."], [84.8, 88.73, "This is the family's shared space: a sofa, a small rug,"], [88.74, 90.37, "and the front window for daylight."], [90.74, 94.01, "In a home this size, no room gets to do just one job,"], [94.3, 96.27, "and this room is the clearest example."], [96.6, 99.87, "By day, it is where the family sits, reads, and talks."], [100.2, 102.57, "There is no separate family room, no den,"], [102.62, 105.59, "and no spare corner for a desk that stays out all day."], [105.9, 106.86, "Notice what is missing."], [106.86, 109.39, "There is no parents' bedroom door,"], [109.44, 111.25, "because there is no parents' bedroom."], [111.62, 114.01, "The wall behind the sofa is hiding the answer,"], [114.1, 116.83, "and we will open it when night falls later in the tour."], [117.53, 120.5, "Walk a few steps toward the back, and you are in the kitchen."], [120.85, 124.21, "Everything runs along one wall: sink, stove, refrigerator,"], [124.21, 126.24, "and a short stretch of counter."], [126.65, 128.7, "One wall means one cook at a time."], [128.91, 132.05, "Two adults trying to cook together would be turning sideways and"], [132.05, 133.28, "apologizing a lot."], [133.99, 135.93, "Opposite the counters is the dining table,"], [135.93, 137.98, "and it folds flat against the wall."], [138.29, 140.57, "At dinner, it comes down, five chairs come out,"], [140.57, 143.38, "and the family eats together in the middle of the home."], [143.63, 145.74, "When the meal ends, the table goes back up,"], [145.87, 146.69, "the chairs fold away,"], [146.69, 149.34, "and the walkway through the house opens again."], [149.83, 151.7, "That fold is not a gimmick."], [151.79, 155.06, "Without it, the path from front to back would stay blocked all day."], [155.52, 158.14, "Still in the middle of the home is the room this whole design"], [158.14, 160.89, "will be judged by: the only bathroom."], [161.32, 164.41, "It holds a shower, a toilet, and a small sink."], [164.76, 165.79, "That is it."], [166.38, 170.63, "There is no tub, no second sink, and no half-bath for guests."], [171.34, 172.84, "Across the short hallway,"], [172.84, 175.21, "a closet hides a stacked washer and dryer."], [175.66, 178.8, "Stacking them is what makes laundry possible at all in three"], [178.8, 182.1, "hundred square feet, because side-by-side machines would eat"], [182.1, 184.71, "floor space this home simply does not have."], [185.02, 186.99, "The placement is the smart part."], [187.42, 189.99, "The kids come from the back, the parents come from the front,"], [190.18, 192.21, "and everybody meets here, in the middle."], [192.84, 197.85, "The hard part is obvious, too: five people, one shower, one toilet."], [198.3, 200.73, "We will see what that does to a weekday morning."], [201.41, 204.37, "At the very back is the only true bedroom in the home,"], [204.37, 206.2, "and it belongs to the three kids."], [206.65, 209.08, "Along one wall are bunk beds for two of them."], [209.19, 211.48, "Under the bottom bunk, hidden during the day,"], [211.59, 214.68, "is a trundle bed that rolls out for the third child at night."], [215.15, 217.78, "The rear window matters more than it looks."], [217.91, 220.48, "It brings in daylight, it lets fresh air in,"], [220.57, 224.22, "and in an emergency it is a second way out of the room."], [224.51, 228.66, "A kids' room at the back of a narrow home should never depend on one door alone."], [229.09, 231.32, "During the day, with the trundle tucked away,"], [231.45, 234.04, "the floor stays open enough for the kids to play."], [234.43, 235.92, "It is not a big room."], [236.03, 238.64, "It is a room that changes shape on schedule."], [239.29, 240.72, "Now let us prove the title."], [241.15, 243.76, "Night falls, and the home changes jobs."], [244.11, 245.03, "In the front room,"], [245.03, 249.0, "the sofa moves aside and a queen Murphy bed folds down from the wall."], [249.25, 251.8, "That is bed number one, and it sleeps both parents."], [252.37, 255.0, "In the back room, two kids climb into the bunks."], [255.01, 257.02, "Those are beds number two and number three."], [257.33, 259.85, "Then the trundle rolls out from under the bottom bunk,"], [259.85, 262.48, "and the third child gets bed number four."], [262.75, 266.79, "Count it with me: two parents, three kids, four beds, five people."], [266.79, 269.1, "Everyone has a real place to sleep."], [269.27, 272.04, "Nobody is on the floor, and nobody is sleeping in the kitchen."], [272.21, 273.46, "But notice the cost."], [273.69, 275.31, "The living room is gone until morning,"], [275.31, 277.74, "and the parents' bedroom has no door."], [278.61, 281.4, "Sleeping five people is only half the problem."], [281.63, 283.64, "The other half is their stuff."], [284.15, 287.92, "In this concept, storage has to hide inside furniture and walls:"], [287.99, 290.96, "drawers under the bunks, cabinets above the kitchen counter,"], [291.13, 294.06, "and the hallway closet doing double duty around the laundry."], [294.49, 296.72, "Even so, be honest about the limits."], [296.89, 298.96, "There is no garage, no attic,"], [298.99, 302.66, "and no spare closet for out-of-season clothes, sports gear,"], [302.83, 304.44, "or a growing pile of toys."], [304.73, 307.66, "Every object in this home has to earn its space,"], [307.69, 310.24, "and anything without a home ends up on the floor."], [310.75, 314.19, "Families who live small usually say the same thing: the floor"], [314.19, 315.8, "plan is the easy part."], [316.13, 318.02, "Owning less is the hard part."], [318.49, 320.78, "So what does a real day look like here?"], [320.97, 321.88, "Start with the morning."], [322.21, 324.38, "Five people need that one bathroom,"], [324.43, 326.26, "so the family runs on a schedule,"], [326.49, 327.9, "whether they call it that or not."], [328.31, 329.61, "Showers get staggered."], [329.61, 332.68, "Teeth get brushed at the kitchen sink when the line gets long."], [333.05, 335.74, "One slow morning can make everybody late."], [336.45, 339.3, "Evenings are calmer, but they have their own choreography."], [339.77, 341.48, "Dinner means the table comes down."], [341.65, 344.67, "Bedtime means the table goes up, the Murphy bed comes down,"], [344.67, 346.08, "and the trundle rolls out."], [346.32, 349.46, "The home has to be reset twice a day, every day."], [349.54, 350.46, "And privacy?"], [350.73, 352.12, "The parents have almost none."], [352.53, 355.07, "A child who wakes up early walks straight into their bedroom,"], [355.07, 357.88, "because their bedroom is also the living room."], [358.42, 361.57, "A narrow home lives or dies on light and air,"], [361.84, 364.69, "so look at the windows: one at the front, one at the back,"], [364.72, 367.85, "and the middle of the home borrowing light from both ends."], [368.02, 370.61, "That is workable, but it is not generous."], [371.06, 373.74, "The kitchen and bathroom sit in the darkest part of the plan,"], [373.74, 376.53, "right where cooking steam and shower moisture collect."], [376.86, 377.87, "In a real build,"], [377.9, 381.67, "that means the bathroom fan and the kitchen vent are not optional extras."], [382.06, 385.4, "In three hundred square feet, moisture has nowhere to hide,"], [385.4, 389.23, "and a home this tight needs to breathe on purpose, not by accident."], [389.66, 391.47, "The nine-foot ceilings help a little,"], [391.52, 393.67, "giving steam and warm air somewhere to rise."], [394.26, 398.35, "Now the money, because small does not automatically mean cheap."], [398.76, 402.57, "According to Angi, updated October 27, 2026,"], [402.9, 406.84, "a tiny home costs about $150 per square foot on average,"], [406.84, 409.8, "and it can run $300 to $400 per square foot,"], [409.8, 412.68, "with an average total around $45,000."], [413.14, 415.3, "Here is a simple example calculation,"], [415.3, 421.24, "not a price quote for this concept: three hundred square feet at $150 is $45,000."], [421.62, 424.18, "At $300 to $400 per square foot,"], [424.18, 428.43, "the same math gives $90,000 to $120,000 \u2014"], [428.62, 431.81, "and that is before land, utility hookups, and permits."], [432.46, 433.57, "Compare that with renting."], [433.94, 436.48, "Zillow's ZORI index put the median U.S."], [436.48, 441.09, "rent at $1,893 a month in November 2026."], [441.42, 443.45, "Owning small can beat renting,"], [443.52, 446.89, "but only if the land and hookups do not erase the savings."], [447.58, 449.81, "So, the honest trade-off."], [449.94, 453.69, "This concept sleeps five people in three hundred square feet,"], [453.72, 457.06, "and the layout genuinely works: kids reach the bathroom without"], [457.06, 459.37, "passing their parents, the table disappears,"], [459.68, 461.17, "and every bed is a real bed."], [461.46, 464.67, "But the price is privacy, storage, and slack."], [465.02, 466.83, "One bathroom means a morning line."], [467.08, 470.03, "No parents' bedroom means almost no privacy."], [470.42, 472.34, "There is nowhere for guests to sleep,"], [472.34, 474.45, "and nowhere for a teenager to be alone."], [474.74, 478.84, "This could fit a family that values low costs and simple living"], [478.84, 481.39, "over space, at least for a season of life."], [481.78, 485.89, "It would not fit a family that needs doors, quiet, or room to grow."], [486.4, 488.92, "So tell us in the comments: smart small living,"], [488.92, 490.51, "or simply too small?"], [490.88, 493.52, "And what would break first for your family \u2014 the one bathroom,"], [493.52, 495.43, "or the missing parents' bedroom?"]];
+function cueAt(t){
+  for(const c of CUES)if(t>=c[0]&&t<c[1])return c[2];
+  return '';
+}
+const HEADLINES=[
+ ["5 PEOPLE.<br><span class='hl'>300 SQ FT.</span>","WHERE DOES EVERYBODY SLEEP?","Animated concept"],
+ ["12 × 25 ft = 300 sq ft","","Animated concept"],
+ ["The front room","Living room by day",""],
+ ["The table disappears","One-wall kitchen",""],
+ ["One bathroom for five","Plus stacked laundry",""],
+ ["The kids' room","Bunks + a hidden trundle",""],
+ ["Bed #1, #2, #3, #4","Five people. Four beds.",""],
+ ["Where does everything go?","Storage inside furniture",""],
+ ["The morning line","One bathroom, five people",""],
+ ["Light, air, moisture","The middle borrows light",""],
+ ["Small is not always cheap","Angi 2026: ~$150/sq ft",""],
+ ["SMART — OR<br><span class='hl'>TOO SMALL?</span>","WHAT WOULD BREAK FIRST?",""],
+];
+const KICKERS=["THE HOOK","THE FLOOR PLAN","FRONT","MIDDLE","MIDDLE","BACK","NIGHT","STORAGE","DAILY ROUTINE","LIGHT & AIR","REAL COSTS","THE TRADE-OFF"];
+const SUBTITLES=["Five people. One bathroom. Three hundred square feet.","Front, middle, back — in that order.","No parents' bedroom. The wall is hiding the answer.","One cook at a time.","Everybody meets in the middle.","A room that changes shape on schedule.","Count it: two parents, three kids, four beds.","Every object has to earn its space.","The home resets twice a day.","A tight home needs to breathe on purpose.","$45,000 to $120,000 — example math, not a quote.","Smart small living — or simply too small?"];
+
+/* ===== renderer / scene ===== */
+const VW=parseInt(new URLSearchParams(location.search).get('w')||'1920');
+const VH=Math.round(VW*9/16);
+document.getElementById('root').style.transform=`scale(${VW/1920})`;
+document.getElementById('root').style.transformOrigin='top left';
+const canvas=document.getElementById('stage');
+const Q=new URLSearchParams(location.search);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:Q.get('aa')!=='0'});
+renderer.setSize(VW,VH,false); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=Q.get('shadow')!=='0'; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe9e7e2);
+const camera=new THREE.PerspectiveCamera(42,1920/1080,0.1,400);
+
+const hemi=new THREE.HemisphereLight(0xd8ecff,0x8a7a5f,0.95); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);
+sun.position.set(28,34,-14); sun.castShadow=true;
+sun.shadow.mapSize.set(parseInt(Q.get('shadowmap')||'2048'),parseInt(Q.get('shadowmap')||'2048'));
+sun.shadow.camera.left=-30;sun.shadow.camera.right=30;sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
+sun.shadow.camera.far=110; sun.shadow.bias=-0.0004;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbcd8ff,0.5); fill.position.set(30,12,26); scene.add(fill);
+const lampLight=new THREE.PointLight(0xffc37a,0,26,1.6); lampLight.position.set(2,6.4,-8.5); scene.add(lampLight);
+const lampLight2=new THREE.PointLight(0xffc37a,0,22,1.6); lampLight2.position.set(1,6.2,9.5); scene.add(lampLight2);
+
+/* ===== procedural textures ===== */
+function makeTex(w,h,fn,rx=1,ry=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const woodTex=makeTex(512,512,(g,w,h)=>{
+  g.fillStyle='#b9834f';g.fillRect(0,0,w,h);
+  const rows=8;
+  for(let i=0;i<rows;i++){const y=i*h/rows;
+    g.fillStyle=`hsl(${28+rnd()*8},${42+rnd()*14}%,${40+rnd()*12}%)`;g.fillRect(0,y,w,h/rows-3);
+    g.strokeStyle='rgba(90,55,25,.35)';
+    for(let k=0;k<7;k++){g.beginPath();const gy=y+rnd()*h/rows;g.moveTo(0,gy);
+      g.bezierCurveTo(w*.3,gy+rnd()*6-3,w*.7,gy+rnd()*6-3,w,gy);g.stroke();}
+    g.fillStyle='rgba(70,42,18,.8)';g.fillRect(0,y+h/rows-3,w,3);
+    g.fillRect(rnd()*w,y,3,h/rows-3);}
+},3,6);
+const roofTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#a8503c';g.fillRect(0,0,w,h);
+  for(let y=0;y<h;y+=32){g.fillStyle=`hsl(${10+rnd()*8},${44+rnd()*14}%,${34+rnd()*10}%)`;
+    g.fillRect(0,y,w,29);g.fillStyle='rgba(60,25,15,.55)';g.fillRect(0,y+29,w,3);
+    for(let x=((y/32)%2)*32;x<w;x+=64)g.fillRect(x,y,3,29);}
+},6,10);
+const grassTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#5d9c4e';g.fillRect(0,0,w,h);
+  for(let i=0;i<2600;i++){g.fillStyle=`hsl(${95+rnd()*35},${38+rnd()*30}%,${26+rnd()*22}%)`;
+    g.fillRect(rnd()*w,rnd()*h,2,3+rnd()*4);}
+},14,14);
+const wallTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f3e7d3';g.fillRect(0,0,w,h);
+  for(let i=0;i<1500;i++){g.fillStyle=`rgba(190,165,130,${rnd()*.12})`;
+    g.fillRect(rnd()*w,rnd()*h,2,2);}
+},4,2);
+const rugTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#2e6f73';g.fillRect(0,0,w,h);
+  g.strokeStyle='#e9d8a6';g.lineWidth=7;g.strokeRect(14,14,w-28,h-28);
+  g.strokeStyle='rgba(233,216,166,.5)';g.lineWidth=3;g.strokeRect(34,34,w-68,h-68);
+  for(let i=0;i<900;i++){g.fillStyle=`rgba(255,255,255,${rnd()*.06})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+});
+const tileTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#cfe4e6';g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(110,150,155,.65)';g.lineWidth=3;
+  for(let i=0;i<=4;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,h);g.stroke();
+    g.beginPath();g.moveTo(0,i*64);g.lineTo(w,i*64);g.stroke();}
+},3,3);
+
+/* ===== material / mesh helpers ===== */
+const M={
+  wall:new THREE.MeshStandardMaterial({map:wallTex,roughness:.92}),
+  wallIn:new THREE.MeshStandardMaterial({color:0xf7ecd9,roughness:.95}),
+  trim:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6}),
+  wood:new THREE.MeshStandardMaterial({map:woodTex,roughness:.72}),
+  woodDark:new THREE.MeshStandardMaterial({color:0x7a5230,roughness:.75}),
+  woodLight:new THREE.MeshStandardMaterial({color:0xd9b380,roughness:.8}),
+  roof:new THREE.MeshStandardMaterial({map:roofTex,roughness:.9,transparent:true}),
+  grass:new THREE.MeshStandardMaterial({map:grassTex,roughness:1}),
+  concrete:new THREE.MeshStandardMaterial({color:0xb9bcbe,roughness:.95}),
+  glass:new THREE.MeshStandardMaterial({color:0xbfe3f7,roughness:.12,metalness:.1,transparent:true,opacity:.82,emissive:0x9fd0ee,emissiveIntensity:.28}),
+  white:new THREE.MeshStandardMaterial({color:0xf7f7f5,roughness:.45}),
+  metal:new THREE.MeshStandardMaterial({color:0x9aa4ab,roughness:.35,metalness:.75}),
+  black:new THREE.MeshStandardMaterial({color:0x2b2f36,roughness:.55}),
+};
+const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(parent,w,h,d,m,x=0,y=0,z=0,ry=0){
+  const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  o.position.set(x,y,z);o.rotation.y=ry;o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function cyl(parent,rt,rb,h,m,x=0,y=0,z=0,segN=20){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segN),m);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function sph(parent,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),m);
+  o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function textSprite(text,scale=1,color='#ffffff',bg='rgba(20,38,61,.88)'){
+  const c=document.createElement('canvas');c.width=512;c.height=160;
+  const g=c.getContext('2d');
+  g.fillStyle=bg;const r=34;
+  g.beginPath();g.roundRect(8,28,496,104,r);g.fill();
+  g.fillStyle=color;g.font='900 64px Nunito, sans-serif';
+  g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,84);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  s.scale.set(5.4*scale,1.69*scale,1);s.renderOrder=20;return s;
+}
+
+/* ===== house shell: 12 ft (x) x 25 ft (z), open dollhouse side +x ===== */
+const house=new THREE.Group(); scene.add(house);
+const W=12,L=25,H=8.5;
+// ground + foundation + floor
+const slab=new THREE.Group();scene.add(slab);
+box(slab,20,0.55,34,mat(0x7fae62,.98),0,-0.9,0);            // grass top layer
+box(slab,20.5,0.85,34.5,mat(0xc9a876,.98),0,-1.6,0);        // soil
+box(slab,21,0.95,35,mat(0x9a7a52,.98),0,-2.5,0);            // deeper earth
+box(slab,21.5,0.8,35.5,mat(0x77603f,.98),0,-3.35,0);        // rock base
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshStandardMaterial({color:0xe9e7e2,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-3.78;ground.receiveShadow=true;scene.add(ground);
+box(house,13.4,0.65,26.4,M.concrete,0,-0.32,0);
+const floor=box(house,W,0.22,L,M.wood,0,-0.11,0); floor.castShadow=false;
+// bath tile floor patch
+box(house,6.4,0.06,4.5,new THREE.MeshStandardMaterial({map:tileTex,roughness:.5}),-2.8,0.03,3.75).castShadow=false;
+// back wall (x=-6) + interior pastel panels per room
+box(house,0.35,H,L,M.wall,-6.17,H/2,0);
+const panelCols=[0xdcead8,0xf6e3c2,0xcfe4e6,0xf3d9c8];
+const roomZ=[[-12.5,-4],[-4,1.5],[1.5,6],[6,12.5]];
+roomZ.forEach((rz,i)=>{
+  const p=box(house,0.08,H-0.4,rz[1]-rz[0]-0.15,mat(panelCols[i],.95),-5.95,(H-0.4)/2,(rz[0]+rz[1])/2);
+  p.castShadow=false;
+});
+// end walls with window/door segments
+function endWall(zPos,openings){
+  // openings: [xCenter,width,yBottom,yTop]
+  const g=new THREE.Group();g.position.z=zPos;house.add(g);
+  let edges=[-6];openings.forEach(o=>{edges.push(o[0]-o[1]/2,o[0]+o[1]/2)});edges.push(6);
+  for(let i=0;i<edges.length;i+=2){
+    const a=edges[i],b=edges[i+1];if(b-a<0.05)continue;
+    box(g,b-a,H,0.35,M.wall,(a+b)/2,H/2,0);
+  }
+  openings.forEach(o=>{
+    if(o[2]>0)box(g,o[1],o[2],0.35,M.wall,o[0],o[2]/2,0);
+    if(o[3]<H)box(g,o[1],H-o[3],0.35,M.wall,o[0],(o[3]+H)/2,0);
+  });
+  return g;
+}
+endWall(-12.67,[[-3.4,2.6,2.6,6.4],[2.6,3,0,7]]);      // front: window + door
+endWall(12.67,[[-1.5,4.2,3.4,7]]);                     // kids back window
+// window glass + frames
+function windowUnit(x,y,z,w,h,ry){
+  const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;house.add(g);
+  const gl=box(g,w,h,0.08,M.glass,0,0,0);gl.castShadow=false;
+  box(g,w+0.24,0.18,0.2,M.trim,0,h/2+0.05,0);box(g,w+0.24,0.18,0.2,M.trim,0,-h/2-0.05,0);
+  box(g,0.18,h,0.2,M.trim,-w/2-0.05,0,0);box(g,0.18,h,0.2,M.trim,w/2+0.05,0,0);
+  box(g,0.1,h,0.12,M.trim,0,0,0);box(g,w,0.1,0.12,M.trim,0,0,0);
+  return g;
+}
+windowUnit(-3.4,4.5,-12.67,2.6,3.8,0);
+windowUnit(-1.5,5.2,12.67,4.2,3.6,0);
+function backWindow(z,w=3.2,h=3){
+  const g=new THREE.Group();g.position.set(-5.9,5.1,z);g.rotation.y=Math.PI/2;house.add(g);
+  const gl=box(g,w,h,0.08,M.glass,0,0,0);gl.castShadow=false;
+  box(g,w+0.24,0.18,0.18,M.trim,0,h/2+0.05,0);box(g,w+0.24,0.18,0.18,M.trim,0,-h/2-0.05,0);
+  box(g,0.18,h,0.18,M.trim,-w/2-0.05,0,0);box(g,0.18,h,0.18,M.trim,w/2+0.05,0,0);
+  box(g,0.1,h,0.12,M.trim,0,0,0);
+}
+backWindow(-8.4);backWindow(-1.4);backWindow(9.4);
+// front door (ajar) + porch + path
+const door=box(house,2.9,6.9,0.16,mat(0x2e6f73,.6),1.35,3.45,-13.4);door.rotation.y=0.5;
+box(house,5,0.35,2.6,M.concrete,2.6,-0.45,-14.2);
+for(let i=0;i<4;i++)box(house,2.6,0.14,1.5,M.concrete,2.6,-0.55,-16.6-i*2.1);
+// interior partitions (partial height look: full H, with door gaps)
+box(house,5.2,5.4,0.28,M.wallIn,-3.4,2.7,-4);            // living|kitchen, gap x>-0.8
+box(house,6.5,5.4,0.28,M.wallIn,-2.75,2.7,1.5);          // kitchen|bath, gap x>0.5
+box(house,7,5.4,0.28,M.wallIn,-2.5,2.7,6);               // bath|kids, gap x>1
+box(house,0.28,5.4,2.6,M.wallIn,0.5,2.7,4.7);            // bath|hallway, door gap z1.5..3.4
+box(house,0.28,1.6,1.9,M.wallIn,0.5,4.6,2.45);           // header above bath door
+const bathDoor=box(house,0.14,3.8,1.8,mat(0x8a6844,.7),0.32,1.9,1.58);bathDoor.rotation.y=1.35; // bath door ajar
+// roof: back slope + ridge + gables (front slope cut away)
+const roofG=new THREE.Group();house.add(roofG);
+const roofSlope=box(roofG,8.6,0.28,L+1.6,M.roof,-3.1,H+1.55,0);
+roofSlope.rotation.z=Math.atan2(3.1,6.2);
+box(roofG,0.5,0.42,L+1.6,M.woodDark,0,H+3.05,0);
+[-12.67,12.67].forEach(z=>{
+  const shape=new THREE.Shape();
+  shape.moveTo(-6.2,0);shape.lineTo(6.2,0);shape.lineTo(0,3.1);shape.closePath();
+  const gable=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:0.3,bevelEnabled:false}),
+    new THREE.MeshStandardMaterial({map:wallTex,roughness:.92,transparent:true}));
+  gable.position.set(0,H,z-0.15);gable.castShadow=true;gable.receiveShadow=true;roofG.add(gable);
+});
+// trees + bushes
+function tree(x,z,s=1){
+  const g=new THREE.Group();g.position.set(x,-0.6,z);g.scale.setScalar(s);scene.add(g);
+  cyl(g,0.32,0.45,3.4,M.woodDark,0,1.7,0);
+  sph(g,2.1,mat(0x4c8a3f,.95),0,4.6,0,1,1.08,1);
+  sph(g,1.5,mat(0x5da34c,.95),1.3,3.8,0.5);
+  sph(g,1.4,mat(0x437c37,.95),-1.3,3.9,-0.4);
+}
+tree(-8.6,-15,0.95);tree(8.4,-15.4,0.8);tree(-8.6,14.6,0.9);tree(8.6,14.2,0.72);
+[[-8,-13.5],[7.5,-13.8],[-8,13.6],[8,13.4],[8.2,-6],[-8.4,7]].forEach(p=>{
+  sph(scene,0.85,mat(0x558f45,.95),p[0],-0.05,p[1],1.25,0.75,1);
+});
+// dimension sprites (shot 1-2)
+const dim12=textSprite('12 FT',0.95);dim12.position.set(0,2.2,-15.6);scene.add(dim12);
+const dim25=textSprite('25 FT',0.95);dim25.position.set(9.6,2.2,0);scene.add(dim25);
+
+/* ===== furniture ===== */
+function cushion(parent,w,h,d,c,x,y,z){
+  const o=sph(parent,0.5,mat(c,.94),x,y,z,w,h*2,d);return o;
+}
+// --- living room: rug, sofa (slides), coffee table, lamp, shelf
+const rug=box(house,6.4,0.07,7.4,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),-0.6,0.05,-8.2);
+rug.castShadow=false;
+const sofa=new THREE.Group();house.add(sofa);
+{
+  const c=0x2e6f73,c2=0x35848a;
+  box(sofa,2.5,1.15,6.2,mat(c,.94),0,0.95,0);
+  box(sofa,0.75,2.5,6.2,mat(c,.94),-0.95,1.75,0);
+  box(sofa,2.5,1.9,0.8,mat(c,.94),0,1.45,-2.85);
+  box(sofa,2.5,1.9,0.8,mat(c,.94),0,1.45,2.85);
+  [-1.55,0,1.55].forEach(z=>cushion(sofa,1.9,0.42,1.42,c2,0.18,1.62,z));
+  [-1.55,1.55].forEach(z=>{const b=cushion(sofa,0.5,1.15,1.42,c2,-0.55,2.35,z);b.rotation.z=0.16;});
+  cushion(sofa,0.42,0.85,0.85,0xf5b921,-0.35,2.2,-1.55);
+  cushion(sofa,0.42,0.85,0.85,0xe76f51,-0.35,2.2,1.55);
+  [[-1,-2.8],[1,-2.8],[-1,2.8],[1,2.8]].forEach(p=>cyl(sofa,0.09,0.09,0.45,M.woodDark,p[0],0.22,p[1]));
+}
+sofa.position.set(-4.15,0,-8.2);
+box(house,2.2,0.18,4,M.woodLight,0.95,1.05,-8.2);
+[[-0.05,-9.9],[1.9,-9.9],[-0.05,-6.5],[1.9,-6.5]].forEach(p=>box(house,0.16,1,0.16,M.woodDark,p[0],0.5,p[1]));
+box(house,1.1,0.14,1.5,mat(0xe76f51,.8),0.95,1.22,-8.9); // book on table
+const lampG=new THREE.Group();lampG.position.set(-5.1,0,-11.5);house.add(lampG);
+cyl(lampG,0.5,0.6,0.16,M.black,0,0.08,0);cyl(lampG,0.07,0.07,4.6,M.black,0,2.4,0);
+const lampShade=cyl(lampG,0.72,0.95,1.25,new THREE.MeshStandardMaterial({color:0xffd9a0,roughness:.8,emissive:0xffb45e,emissiveIntensity:0}),0,5,0);
+// wall art + shelf on partition
+box(house,0.12,2.2,3,mat(0xe9c46a,.85),-5.88,4.6,-11.6);
+box(house,0.14,1.8,2.5,mat(0x2a9d8f,.85),-5.86,4.6,-11.6);
+
+// --- Murphy bed: cabinet on front end wall, bed rotates down toward +z
+const murphyCab=new THREE.Group();murphyCab.position.set(2.2,0,-12.35);house.add(murphyCab);
+box(murphyCab,5.6,7.6,0.5,M.woodLight,0,3.8,-0.1);
+box(murphyCab,5,7,0.18,mat(0xc9a06b,.8),0,3.7,0.2);
+box(murphyCab,5.6,0.4,0.9,M.woodDark,0,7.75,0.1);
+const murphyPivot=new THREE.Group();murphyPivot.position.set(2.2,0.85,-12.05);house.add(murphyPivot);
+{
+  // bed extends +z when down; built along +z from pivot, thickness y
+  box(murphyPivot,5,0.55,6.7,M.woodDark,0,0,3.35);
+  box(murphyPivot,4.7,0.62,6.4,mat(0xf4f1ea,.92),0,0.55,3.35);
+  cushion(murphyPivot,1.9,0.34,1.15,0xffffff,-1.2,1.02,0.95);
+  cushion(murphyPivot,1.9,0.34,1.15,0xffffff,1.2,1.02,0.95);
+  const blanket=box(murphyPivot,4.75,0.3,4.1,mat(0x3d6e9e,.94),0,0.98,4.35);
+  blanket.name='murphyBlanket';
+  box(murphyPivot,5,0.35,0.3,M.woodDark,0,0.35,6.62);
+  // folding legs at far end
+  [-2.2,2.2].forEach(x=>box(murphyPivot,0.18,0.85,0.18,M.metal,x,-0.55,6.3));
+}
+murphyPivot.rotation.x=-Math.PI/2+0.06; // stored upright against cabinet
+
+// --- kitchen: counter along back wall, island with fold-down table
+const kitchen=new THREE.Group();house.add(kitchen);
+box(kitchen,2,3,7.6,mat(0x49657a,.7),-4.95,1.5,-1.2);
+box(kitchen,2.3,0.22,7.9,mat(0xe8e2d4,.4),-4.9,3.1,-1.2);
+for(let i=0;i<4;i++){box(kitchen,0.08,2.2,1.55,mat(0x55748c,.7),-3.92,1.45,-4.1+i*1.95);
+  sph(kitchen,0.09,M.metal,-3.85,2.2,-4.1+i*1.95);}
+box(kitchen,1.7,0.14,2.2,M.black,-4.95,3.28,-3.1); // cooktop
+[[-5.45,-3.65],[-4.45,-3.65],[-5.45,-2.55],[-4.45,-2.55]].forEach(p=>cyl(kitchen,0.34,0.34,0.07,mat(0x444a52,.5),p[0],3.38,p[1]));
+cyl(kitchen,0.55,0.5,0.75,M.metal,-4.95,3.75,-3.1); // pot
+box(kitchen,1.5,0.5,2,mat(0xb9c6cc,.35),-4.95,3.05,0.6); // sink
+cyl(kitchen,0.07,0.07,1.1,M.metal,-5.6,3.8,0.6);
+const faucet=cyl(kitchen,0.06,0.06,0.9,M.metal,-5.25,4.3,0.6);faucet.rotation.z=Math.PI/2;
+box(kitchen,2.2,6.4,2.4,mat(0xd7dde1,.35),-4.8,3.2,2.6-1.6+0.0); // fridge near z=1.0
+box(kitchen,0.1,2.6,0.14,M.metal,-3.66,4.2,0.45);
+box(kitchen,1.5,2.6,5.6,mat(0x49657a,.7),-5.2,6.6,-1.6); // upper cabinets
+// island + fold table flap (hinge on +x edge)
+box(kitchen,1.9,3,4.6,mat(0x8a6844,.75),-1.6,1.5,-1.2);
+box(kitchen,2.2,0.2,4.9,mat(0xe8e2d4,.4),-1.6,3.1,-1.2);
+const tablePivot=new THREE.Group();tablePivot.position.set(-0.5,3.05,-1.2);kitchen.add(tablePivot);
+box(tablePivot,2.9,0.16,4.4,M.woodLight,1.45,0,0);
+box(tablePivot,0.16,2.9,0.16,M.woodDark,2.72,-1.5,-2.05);
+box(tablePivot,0.16,2.9,0.16,M.woodDark,2.72,-1.5,2.05);
+const stools=[];
+[[-2.9],[-1.2],[0.5]].forEach((zz,i)=>{
+  const s=new THREE.Group();house.add(s);
+  cyl(s,0.72,0.72,0.18,mat([0xe76f51,0xf5b921,0x2a9d8f][i],.8),0,2.25,0);
+  cyl(s,0.09,0.09,2.2,M.black,0,1.1,0);cyl(s,0.55,0.62,0.12,M.black,0,0.06,0);
+  s.position.set(2.55,0,zz[0]);stools.push(s);
+});
+[[1.2,-4.35],[1.2,1.95]].forEach((pp,i)=>{
+  const s=new THREE.Group();house.add(s);
+  cyl(s,0.72,0.72,0.18,mat(i?0x9b5de5:0x3d6e9e,.8),0,2.25,0);
+  cyl(s,0.09,0.09,2.2,M.black,0,1.1,0);cyl(s,0.55,0.62,0.12,M.black,0,0.06,0);
+  s.position.set(pp[0],0,pp[1]);stools.push(s);
+});
+box(kitchen,0.9,0.5,0.9,mat(0xe76f51,.7),-1.7,3.45,-2.6); // fruit bowl block
+sph(kitchen,0.3,mat(0xf4a261,.7),-1.85,3.85,-2.7);sph(kitchen,0.28,mat(0xe63946,.7),-1.5,3.85,-2.45);
+
+// --- bathroom + laundry
+const bath=new THREE.Group();house.add(bath);
+box(bath,2.4,1.9,4.6,M.white,-4.6,0.95,3.75);                    // tub
+box(bath,2,0.25,4.1,mat(0xa8d4e6,.25),-4.6,1.82,3.75);
+cyl(bath,0.07,0.07,3.4,M.metal,-5.55,3.6,1.95);
+const showerHead=cyl(bath,0.42,0.2,0.35,M.metal,-5.15,5.35,1.95);showerHead.rotation.z=0.5;
+box(bath,1.5,1.35,1.7,M.white,-4.9,0.68,5.35);                   // toilet base zone (merged look)
+cyl(bath,0.62,0.5,0.55,M.white,-4.55,1.55,5.35);
+box(bath,0.5,1.9,1.7,M.white,-5.6,2.2,5.35);
+box(bath,1.9,2.9,2,M.woodLight,-4.95,1.45,2.35-0.9);             // vanity z=1.45..? adjust below
+const vanity=bath.children[bath.children.length-1];vanity.position.z=5.0;vanity.position.x=-1.85;
+cyl(bath,0.62,0.45,0.4,M.white,-1.85,3.05,5.0);
+box(bath,0.12,2.2,1.7,M.glass,-2.87,5.2,5.0);
+box(bath,1.1,2.2,0.16,mat(0xf5b921,.9),-0.35,4.4,2.2);           // towel
+const laundry=new THREE.Group();laundry.position.set(3.6,0,4.95);laundry.rotation.y=Math.PI;house.add(laundry);
+box(laundry,3,7.4,0.3,M.wallIn,0,3.7,-1.75);box(laundry,3,7.4,0.3,M.wallIn,0,3.7,1.75);
+box(laundry,0.3,7.4,3.8,M.wallIn,1.55,3.7,0);box(laundry,3.4,0.3,3.8,M.wallIn,0,7.55,0);
+const washerDrums=[];
+[1.55,4.75].forEach(y=>{
+  box(laundry,2.5,3,2.9,M.white,0,y,0);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.92,0.17,12,28),M.metal);
+  ring.position.set(-1.28,y,0);ring.rotation.y=Math.PI/2;ring.castShadow=true;laundry.add(ring);
+  const drum=cyl(laundry,0.82,0.82,0.14,mat(0x3c4652,.4),-1.3,y,0);
+  drum.rotation.z=Math.PI/2;washerDrums.push(drum);
+  box(laundry,0.1,0.35,1.6,M.black,-1.27,y+1.22,0);
+});
+const laundryDoorL=new THREE.Group();laundryDoorL.position.set(-1.6,0,1.75);laundry.add(laundryDoorL);
+box(laundryDoorL,0.14,7.2,1.72,mat(0xc9a06b,.8),0,3.6,-0.86);
+const laundryDoorR=new THREE.Group();laundryDoorR.position.set(-1.6,0,-1.75);laundry.add(laundryDoorR);
+box(laundryDoorR,0.14,7.2,1.72,mat(0xc9a06b,.8),0,3.6,0.86);
+
+// --- kids room: bunk + trundle + storage + desk
+const kids=new THREE.Group();house.add(kids);
+const bunk=new THREE.Group();bunk.position.set(-4.1,0,9.3);kids.add(bunk);
+[[-1.55,-2.8],[1.55,-2.8],[-1.55,2.8],[1.55,2.8]].forEach(p=>box(bunk,0.3,6.4,0.3,M.woodDark,p[0],3.2,p[1]));
+[1.55,4.85].forEach((y,i)=>{
+  box(bunk,3.4,0.35,6.0,M.woodLight,0,y,0);
+  box(bunk,3.1,0.55,5.7,mat(0xf4f1ea,.92),0,y+0.45,0);
+  cushion(bunk,1.9,0.32,1.1,0xffffff,0,y+0.88,2.05);
+  box(bunk,3.15,0.22,3.1,mat(i?0xe76f51:0x2a9d8f,.94),0,y+0.8,-1.15);
+  box(bunk,0.16,0.5,5.8,M.woodDark,1.62,y+0.95,0); // guard rail
+});
+for(let i=0;i<5;i++)box(bunk,0.16,0.16,1.7,M.woodDark,1.75,0.8+i*1.15,-3.05); // ladder rungs
+box(bunk,0.16,5.6,0.16,M.woodDark,1.75,2.8,-3.85);box(bunk,0.16,5.6,0.16,M.woodDark,1.75,2.8,-2.25);
+const trundle=new THREE.Group();trundle.position.set(-4.1,0,9.3);kids.add(trundle);
+box(trundle,3.2,0.32,5.9,M.woodDark,0,0.42,0);
+box(trundle,3,0.55,5.6,mat(0xf4f1ea,.92),0,0.85,0);
+cushion(trundle,1.9,0.32,1.1,0xffffff,0,1.28,2.0);
+box(trundle,3.05,0.22,3.0,mat(0x9b5de5,.94),0,1.2,-1.1);
+[[-1.35,-2.6],[1.35,-2.6],[-1.35,2.6],[1.35,2.6]].forEach(p=>{
+  const w=cyl(trundle,0.24,0.24,0.16,M.black,p[0],0.24,p[1]);w.rotation.z=Math.PI/2;});
+const storageBoxes=[];
+[[0xe76f51,8.0],[0xf5b921,9.6],[0x2a9d8f,11.2]].forEach(cfg=>{
+  const b=box(kids,1.7,1.15,1.4,mat(cfg[0],.85),-1.9,0.58,cfg[1]);
+  box(kids,1.78,0.16,1.48,M.white,-1.9,1.22,cfg[1]);
+  storageBoxes.push(b);
+});
+box(kids,2.4,0.18,3.4,M.woodLight,3.4,2.6,10.8); // desk
+[[2.4,9.4],[4.4,9.4],[2.4,12.1],[4.4,12.1]].forEach(p=>box(kids,0.16,2.6,0.16,M.woodDark,p[0],1.3,p[1]));
+box(kids,1.4,0.9,0.14,M.black,3.9,3.55,10.8); // monitor
+sph(kids,0.62,mat(0xe63946,.8),4.7,0.62,7.0); // ball
+box(kids,0.14,2.6,3.6,mat(0x74c0e3,.85),-5.9,4.8,7.2); // poster
+
+
+/* ===== exterior closure (side wall + front roof slope) for hook/closing ===== */
+const closure=new THREE.Group();house.add(closure);
+const closureMats=[];
+function cmat(m){const c=m.clone();c.transparent=true;closureMats.push(c);return c;}
+{
+  const wallM=cmat(M.wall), trimM=cmat(M.trim), glassM=cmat(M.glass), roofM=cmat(M.roof);
+  box(closure,0.35,H,L,wallM,6.17,H/2,0);
+  [-8.4,-1.4,3.8,9.4].forEach(z=>{
+    box(closure,0.12,3,3.1,glassM,6.38,5.1,z);
+    box(closure,0.16,0.2,3.4,trimM,6.4,6.7,z);box(closure,0.16,0.2,3.4,trimM,6.4,3.5,z);
+    box(closure,0.16,3.2,0.2,trimM,6.4,5.1,z-1.6);box(closure,0.16,3.2,0.2,trimM,6.4,5.1,z+1.6);
+  });
+  const slope=box(closure,8.6,0.28,L+1.6,roofM,3.1,H+1.55,0);
+  slope.rotation.z=-Math.atan2(3.1,6.2);
+  box(closure,0.4,0.5,L+1.6,cmat(M.trim),6.35,H-0.1,0);
+}
+
+/* ===== room labels (teal pills) + dimension lines + path + arrows ===== */
+function roomLabel(text,x,y,z,scale=0.62){
+  const sp=textSprite(text,scale,'#ffffff','rgba(15,118,110,.94)');
+  sp.position.set(x,y,z);scene.add(sp);return sp;
+}
+const labels={
+  living:roomLabel('LIVING',-1,7.6,-8.4),
+  kitchen:roomLabel('KITCHEN',-1.6,7.6,-1.2),
+  bath:roomLabel('BATH',-3.2,7.3,3.75,0.55),
+  laundry:roomLabel('LAUNDRY',3.6,8.7,4.95,0.46),
+  kids:roomLabel("KIDS' ROOM",-1.6,7.6,9.4),
+};
+const dimGroup=new THREE.Group();scene.add(dimGroup);
+{
+  const dm=mat(0x0f766e,.6);
+  const bar=(w,h,d,x,y,z)=>{const b=box(dimGroup,w,h,d,dm,x,y,z);b.castShadow=false;return b;};
+  bar(0.14,0.14,25,8.6,0.25,0);bar(1.4,0.14,0.14,8.6,0.25,-12.5);bar(1.4,0.14,0.14,8.6,0.25,12.5);
+  bar(12,0.14,0.14,0,0.25,-14.2);bar(0.14,0.14,1.4,-6,0.25,-14.2);bar(0.14,0.14,1.4,6,0.25,-14.2);
+}
+dim12.position.set(-1.8,1.6,-14.9);dim25.position.set(10.6,1.6,0);
+// dashed path kids -> bathroom
+const pathGroup=new THREE.Group();scene.add(pathGroup);
+{
+  const pm=mat(0x0f766e,.55);
+  const pts=[[1.9,8.6],[1.9,6.8],[1.9,5.2],[1.9,3.9],[1.15,3.75]];
+  for(let i=0;i<pts.length-1;i++){
+    const [ax,az]=pts[i],[bx,bz]=pts[i+1];
+    const len=Math.hypot(bx-ax,bz-az),n=Math.floor(len/0.55);
+    for(let k=0;k<=n;k++){
+      const d=box(pathGroup,0.34,0.09,0.34,pm,lerp(ax,bx,k/n),0.14,lerp(az,bz,k/n));
+      d.castShadow=false;
+    }
+  }
+}
+const pathDot=sph(scene,0.34,mat(0xf5b921,.5),1.9,0.45,8.6);
+// murphy arc arrow + trundle arrow
+const murphyArrow=new THREE.Group();murphyArrow.position.set(5.3,0.85,-12.05);scene.add(murphyArrow);
+{
+  const am=mat(0xf59e0b,.5);
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(4.6,0.13,10,40,Math.PI/2),am);
+  arc.rotation.y=-Math.PI/2;arc.castShadow=true;murphyArrow.add(arc);
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.1,16),am);
+  cone.position.set(0,0.7,4.55);cone.rotation.x=Math.PI*0.78;cone.castShadow=true;murphyArrow.add(cone);
+}
+const trundleArrow=new THREE.Group();scene.add(trundleArrow);
+{
+  const am=mat(0xf59e0b,.5);
+  const shaft=cyl(trundleArrow,0.13,0.13,2.6,am,0,0,0);shaft.rotation.z=Math.PI/2;
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.1,16),am);
+  cone.position.set(1.8,0,0);cone.rotation.z=-Math.PI/2;cone.castShadow=true;trundleArrow.add(cone);
+  trundleArrow.position.set(0.1,1.65,6.3);
+}
+
+/* ===== people: GLB rig (teen16) clones, recolored family cast, blush OFF ===== */
+const gltf=await new GLTFLoader().loadAsync('./assets/karakter.glb');
+function makePerson(cfg){
+  const model=SkeletonUtils.clone(gltf.scene);
+  model.traverse(o=>{
+    if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=false;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const cloned=mats.map(m=>{
+      const cm=m.clone();const base=m.name.replace(/_shade$/,'');
+      if(base==='blush'){cm.visible=false;} // Nur: no pink cheek blush, ever
+      const col=cfg.colors[base];
+      if(col!==undefined){cm.color=new THREE.Color(col);if(m.name.endsWith('_shade'))cm.color.multiplyScalar(0.72);}
+      return cm;});
+    o.material=Array.isArray(o.material)?cloned:cloned[0];
+  });
+  const g=new THREE.Group();g.rotation.order='YXZ';
+  model.scale.setScalar(cfg.h/2.08); // GLB model is 2.08 units tall; scene unit = ft
+  g.add(model);scene.add(g);
+  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+  const mixer=new THREE.AnimationMixer(model);const acts={};
+  for(const clip of gltf.animations){
+    const a=mixer.clipAction(clip);a.enabled=true;a.setEffectiveWeight(0);a.play();acts[clip.name]=a;
+  }
+  g.userData={model,bones,mixer,acts,h:cfg.h,name:cfg.name,
+    rest:{}};
+  for(const n of ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftArm','RightArm','LeftForeArm','RightForeArm','Spine','Head'])
+    if(bones[n])g.userData.rest[n]=bones[n].rotation.clone();
+  return g;
+}
+const dad =makePerson({name:'dad', h:5.8,colors:{shirt:0x2a6f97,hoodie:0x2a6f97,pants:0x37474f,shorts:0x37474f,hair:0x2d2118,skin:0xc68863}});
+const mom =makePerson({name:'mom', h:5.45,colors:{shirt:0xe76f51,hoodie:0xe76f51,pants:0x5b4a68,shorts:0x5b4a68,hair:0x4a2c17,skin:0xe0ac84}});
+const kid1=makePerson({name:'kid1',h:4.5, colors:{shirt:0xf5b921,hoodie:0xf5b921,pants:0x2e6f73,shorts:0x2e6f73,hair:0x1f1710,skin:0xd99e73}});
+const kid2=makePerson({name:'kid2',h:4.1, colors:{shirt:0x9b5de5,hoodie:0x9b5de5,pants:0x35507a,shorts:0x35507a,hair:0x3a2413,skin:0xe8b48c}});
+const kid3=makePerson({name:'kid3',h:3.7, colors:{shirt:0x2a9d8f,hoodie:0x2a9d8f,pants:0xb5542d,shorts:0xb5542d,hair:0x241a12,skin:0xc68863}});
+const people=[dad,mom,kid1,kid2,kid3];
+
+/* Anchors per act: [x,y,z,rotY,pose] pose 0 stand 1 sit 2 lie(head -z) 3 lie(head +z).
+   People hold the act anchor, then walk to the next anchor in the first 8s of the next act. */
+const ACT_T=[0,48,95,141,190,243,295,345,391,440,486,536,592];
+const ANCHORS={
+ dad:[[-1.7,0,-8.5,2.6,0],[-1.7,0,-8.5,2.6,0],[1.5,0,-8,2.2,0],[-3.35,0,-2.1,-1.57,0],[4.35,0,2.35,-2.6,0],[1.6,0,8.6,-2.2,0],[0.85,1.95,-5.6,0,2],[-3.35,0,-2.1,-1.57,0],[4.35,0,2.35,-2.6,0],[1.5,0,-8,2.2,0],[1.5,0,-8,2.2,0],[-1.7,0,-8.5,2.6,0]],
+ mom:[[3.4,0,-9.8,-2.2,0],[3.4,0,-9.8,-2.2,0],[-3.55,-0.28,-9.7,1.57,1],[2.9,0.22,-2.9,-1.57,1],[4.35,0,1.05,-2.6,0],[0.4,0,7.6,-2.2,0],[3.55,1.95,-5.6,0,2],[2.9,0.22,-2.9,-1.57,1],[4.35,0,1.05,-2.6,0],[-3.25,0,-1.2,1.57,0],[-3.55,-0.28,-9.7,1.57,1],[3.4,0,-9.8,-2.2,0]],
+ kid1:[[0.35,0,8.6,1.4,0],[0.35,0,8.6,1.4,0],[-3.55,0.12,-6.7,1.57,1],[2.9,0.62,-1.2,-1.57,1],[4.35,0,-0.25,-2.6,0],[0.6,0,8.2,2.4,0],[-3.3,5.85,6.9,0,3],[0.6,0,8.2,2.4,0],[4.35,0,-0.25,-2.6,0],[0.6,0,8.2,2.4,0],[3.6,0,-7.5,-2.4,0],[0.35,0,8.6,1.4,0]],
+ kid2:[[0.7,0,11.2,-1.2,0],[0.7,0,11.2,-1.2,0],[3.6,0,-7.5,-2.4,0],[2.9,0.79,0.5,-1.57,1],[4.35,0,-1.55,-2.6,0],[0.9,0,11.0,-2.0,0],[-3.3,2.55,6.9,0,3],[0.9,0,11.0,-2.0,0],[4.35,0,-1.55,-2.6,0],[0.9,0,11.0,-2.0,0],[-3.55,0.12,-6.7,1.57,1],[0.7,0,11.2,-1.2,0]],
+ kid3:[[3.9,0,-2.2,2.9,0],[3.9,0,-2.2,2.9,0],[3.8,0,-10.4,-2.8,0],[1.2,0.95,-4.35,0,1],[4.35,0,-2.85,-2.6,0],[2.6,0,8.3,-2.6,0],[-0.55,1.3,6.9,0,3],[2.6,0,8.3,-2.6,0],[4.35,0,-2.85,-2.6,0],[2.6,0,8.3,-2.6,0],[3.8,0,-10.4,-2.8,0],[3.9,0,-2.2,2.9,0]],
+};
+function actIndex(t){let i=0;while(i<11&&t>=ACT_T[i+1])i++;return i;}
+function sampleAnchor(name,t){
+  const i=actIndex(t),A=ANCHORS[name];
+  const cur=A[i],prev=i>0?A[i-1]:cur;
+  const u=i===0?1:smooth((t-ACT_T[i])/8); // walk-in during first 8s of act
+  // route via open corridor x=3.4 so nobody walks through partitions/furniture
+  const pts=[[prev[0],prev[2]]];
+  if(Math.abs(cur[2]-prev[2])>1.5||Math.abs(cur[0]-prev[0])>3){
+    if(prev[0]<1.2||prev[0]>1.6)pts.push([1.37,prev[2]]);
+    pts.push([1.37,cur[2]]);
+  }
+  pts.push([cur[0],cur[2]]);
+  const segs=[];let dist=0;
+  for(let k=1;k<pts.length;k++){const d=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);segs.push(d);dist+=d;}
+  let remain=dist*u,x=cur[0],z=cur[2],dirRy=cur[3];
+  for(let k=1;k<pts.length;k++){
+    if(remain<=segs[k-1]||k===pts.length-1){
+      const f=segs[k-1]>0.001?clamp(remain/segs[k-1],0,1):1;
+      x=lerp(pts[k-1][0],pts[k][0],f);z=lerp(pts[k-1][1],pts[k][1],f);
+      if(segs[k-1]>0.4)dirRy=Math.atan2(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
+      break;
+    }
+    remain-=segs[k-1];
+  }
+  let dr=cur[3]-dirRy;while(dr>Math.PI)dr-=2*Math.PI;while(dr<-Math.PI)dr+=2*Math.PI;
+  const ry=u<0.85?dirRy:dirRy+dr*smooth((u-0.85)/0.15);
+  if(i===6&&cur[4]>=2){ // night: staging beside bed first, lie after bed down (t>=310)
+    const pu=smooth((t-310)/7);
+    const sx=cur[0],sz=cur[2]+2.2;
+    const wx=lerp(x,sx,u),wz=lerp(z,sz,u);
+    return {x:lerp(wx,cur[0],pu),y:lerp(0,cur[1],pu),z:lerp(wz,cur[2],pu),
+            ry:pu>0?lerp(ry,cur[3],pu):ry,pose:lerp(0,cur[4],pu),
+            moving:(u>0.02&&u<0.98&&dist>0.4)?dist/8:0,dist,u};
+  }
+  return {x,y:lerp(prev[1],cur[1],u),z,ry:dist>0.4?ry:cur[3],
+          pose:lerp(prev[4],cur[4],u),
+          moving:(i>0&&u>0.02&&u<0.98&&dist>0.4)?dist/8:0,dist,u};
+}
+function setClip(u,name,weight,time){
+  const a=u.acts[name];if(!a)return;
+  a.setEffectiveWeight(weight);
+  if(weight>0.001){a.time=((time%a.getClip().duration)+a.getClip().duration)%a.getClip().duration;}
+}
+function posePerson(p,t,popScale){
+  const u=p.userData,s=sampleAnchor(u.name,t);
+  const lie=clamp(s.pose-1,0,1),sit=clamp(s.pose,0,1)*(1-lie);
+  const walkW=(s.moving>0&&lie<0.5&&sit<0.5)?1:0;
+  p.position.set(s.x,s.y,s.z);
+  p.rotation.set(0,s.ry,0);
+  if(lie>0){
+    p.rotation.x=lerp(0,-Math.PI/2,lie);
+    if(s.pose>2.5)p.rotation.y=lerp(s.ry,Math.PI,lie);
+  }
+  // clips: Walk phase from distance travelled (foot contact), Idle from t
+  const stride=2.1*(u.h/5.8);
+  const walkPhase=(s.dist*s.u)/stride*1.05;
+  setClip(u,'Walk',walkW,walkPhase);
+  setClip(u,'Idle',(1-walkW)*(1-sit)*(1-lie),t*0.9+u.h);
+  setClip(u,'Talk',0,0);
+  u.mixer.update(0);
+  // sit/lie rig posing on top of clip (no sit/lie clips exist in this GLB)
+  const B=u.bones,R=u.rest;
+  const bend=(name,rx,amt)=>{if(B[name]&&R[name])B[name].rotation.x=R[name].x+rx*amt;};
+  if(sit>0.001||lie>0.001){
+    bend('LeftUpLeg',-1.45,sit);bend('RightUpLeg',-1.45,sit);
+    bend('LeftLeg',1.35,sit);bend('RightLeg',1.35,sit);
+    bend('LeftArm',-0.5,sit);bend('RightArm',-0.5,sit);
+    bend('LeftForeArm',-0.4,sit);bend('RightForeArm',-0.4,sit);
+    bend('Spine',0.12,sit);
+    if(B.Hips&&R.Hips)B.Hips.position.y=B.Hips.position.y; // hips offset handled by root y in anchors
+  }
+  const sc=popScale;
+  p.scale.setScalar(Math.max(0.001,sc));
+  p.visible=popScale>0.02;
+}
+
+/* ===== camera + lighting + transforms, pure function of t ===== */
+const CAMKEYS=[
+ [0,[31,13,-36],[0,3.5,-2]],[24,[29,19,-24],[0,2.5,0]],[48,[16,44,-16],[0,0,0]],
+ [72,[13,40,-9],[0,0,0.5]],[95,[21,10,-16],[-1,2.5,-8.4]],[120,[20,9,-13],[-1.5,2.5,-8.2]],
+ [141,[20.5,9.5,-8],[-1.5,2.5,-1.2]],[168,[19.5,9,-4],[-1.8,2.5,-1.2]],
+ [190,[20.5,9.5,-2],[-1.2,2.5,3.8]],[218,[19.5,9,1],[-1.6,2.5,4.2]],
+ [243,[20.5,9.5,4],[-1.5,2.8,9.3]],[270,[19.5,9,6.5],[-1.8,2.8,9.3]],
+ [295,[27,12,-15],[0.5,2,-8.6]],[320,[24,10.5,4],[-1.5,2.6,9.3]],
+ [345,[24,10.5,3],[-1.5,2.6,9.0]],[368,[23,10,-6],[-2,2.5,-1.2]],
+ [391,[21.5,10,-3],[0,2.4,1.5]],[416,[20,9.5,0],[-0.5,2.4,3.0]],
+ [440,[29,15,-20],[0,3,0]],[464,[26,12,-12],[-0.5,2.8,-3]],
+ [486,[25,11,-16],[-1,2.5,-8.2]],[512,[23,10,-13],[-1.2,2.5,-7.5]],
+ [536,[29,18,-25],[0,2.8,-1]],[565,[27,14,-30],[0,3.5,-2]],[592,[26,12,-34],[0,3.8,-2.5]],
+];
+function sampleCam(t){
+  if(t<=CAMKEYS[0][0])return CAMKEYS[0];
+  for(let i=1;i<CAMKEYS.length;i++){
+    if(t<=CAMKEYS[i][0]){
+      const a=CAMKEYS[i-1],b=CAMKEYS[i];
+      const u=smooth((t-a[0])/(b[0]-a[0]));
+      return [t,
+        [lerp(a[1][0],b[1][0],u),lerp(a[1][1],b[1][1],u),lerp(a[1][2],b[1][2],u)],
+        [lerp(a[2][0],b[2][0],u),lerp(a[2][1],b[2][1],u),lerp(a[2][2],b[2][2],u)]];
+    }
+  }
+  return CAMKEYS[CAMKEYS.length-1];
+}
+const headlineEl=document.getElementById('headline');
+const cardEl=document.getElementById('card');
+const cardKicker=cardEl.querySelector('.kicker');
+const cardTitle=cardEl.querySelector('.title');
+const sublineEl=document.getElementById('subline');
+const conceptEl=document.getElementById('concept');
+let curShot=-1;
+const skyDay=new THREE.Color(0xe9e7e2),skyNight=new THREE.Color(0x8fa3b5),skyTmp=new THREE.Color();
+function nightFactor(t){
+  if(t<295)return 0;
+  if(t<345)return seg(t,295,308);
+  if(t<440)return 1-seg(t,345,358);
+  if(t<486)return seg(t,462,478)*0.9;
+  return 0.9*(1-seg(t,486,500));
+}
+function renderAt(rawT){
+  const t=warp(rawT);
+  let shot=0;while(shot<11&&t>=SHOTS[shot+1])shot++;
+  const u=(t-SHOTS[shot])/(SHOTS[shot+1]-SHOTS[shot]);
+  const ue=smooth(u);
+  const cam=sampleCam(t);
+  camera.position.set(cam[1][0],cam[1][1],cam[1][2]);
+  camera.lookAt(cam[2][0],cam[2][1],cam[2][2]);
+  if(shot!==curShot){curShot=shot;
+    const hook=(shot===0||shot===11);
+    headlineEl.innerHTML=hook?HEADLINES[shot][0]:'';
+    sublineEl.textContent=hook?HEADLINES[shot][1]:'';
+    conceptEl.textContent=HEADLINES[shot][2];
+    cardEl.style.display=hook?'none':'block';
+    cardKicker.textContent=KICKERS[shot];
+    cardKicker.style.color=shot===7?'#d64541':'#0f766e';
+    cardTitle.textContent=hook?'':HEADLINES[shot][0];
+  }
+  const cue=cueAt(rawT);
+  const subEl=document.getElementById('subtitle');
+  subEl.textContent=cue||SUBTITLES[shot];
+  subEl.style.display=(cue||rawT<1)?'block':'none';
+  // lighting day/night
+  const nf=nightFactor(t);
+  skyTmp.copy(skyDay).lerp(skyNight,nf);scene.background.copy(skyTmp);
+  sun.intensity=lerp(2.4,0.32,nf);hemi.intensity=lerp(0.95,0.4,nf);fill.intensity=lerp(0.5,0.16,nf);
+  lampLight.intensity=nf*70;lampLight2.intensity=nf*55;
+  lampShade.material.emissiveIntensity=nf*1.4;
+  M.glass.emissiveIntensity=lerp(0.28,0.85,nf);
+  // closure: exterior hook -> slides away for section -> returns for closing
+  const closureIn=t<10?1:t<48?1-seg(t,10,20):t<560?0:seg(t,560,575);
+  closure.visible=closureIn>0.02;
+  closure.position.x=lerp(9,0,closureIn);
+  closureMats.forEach(m=>{m.opacity=closureIn;});
+  // roof: lifted in plan + exploded closing
+  const roofLift=(shot===1?seg(t,56,66)*(1-seg(t,84,94)):0)
+               +(shot===11?seg(t,540,552)*(1-seg(t,558,570)):0);
+  roofG.position.y=roofLift*6.5;
+  M.roof.opacity=1-roofLift*0.82;
+  roofG.children.forEach(c=>{if(c.material&&c.material.transparent&&c.material!==M.roof)c.material.opacity=1-roofLift*0.82;});
+  // room labels: appear in section reveal, then per relevant shot
+  const labelO={
+    living:[0,1,2,6,10,11].includes(shot)?1:0,
+    kitchen:[0,1,3,7,11].includes(shot)?1:0,
+    bath:[0,1,4,8,11].includes(shot)?1:0,
+    laundry:[4].includes(shot)?1:0,
+    kids:[0,1,5,6,11].includes(shot)?1:0,
+  };
+  Object.entries(labels).forEach(([k,sp])=>{
+    const target=labelO[k];
+    sp.material.opacity=target;sp.visible=target>0&&closureIn<0.5;
+    const pop=shot===0?seg(t,18+Object.keys(labels).indexOf(k)*3,22+Object.keys(labels).indexOf(k)*3):1;
+    sp.scale.set(5.4*0.62*pop,1.69*0.62*pop,1);
+  });
+  // dimension lines in plan shot
+  dimGroup.visible=shot===1;
+  // dashed path + moving dot (bath shot + catch)
+  const pathOn=(shot===4||shot===8);
+  pathGroup.visible=pathOn;pathDot.visible=pathOn;
+  if(pathOn){
+    const ph=((t*0.22)%1);
+    const px=ph<0.82?1.9:lerp(1.9,1.15,(ph-0.82)/0.18);
+    const pz=ph<0.82?lerp(8.6,3.9,ph/0.82):3.75;
+    pathDot.position.set(px,0.45+Math.abs(Math.sin(t*5))*0.12,pz);
+  }
+  // transform arrows
+  murphyArrow.visible=shot===6;
+  
+  trundleArrow.visible=shot===6;
+  // dimension labels
+  const dimO=shot===1?seg(u,0.1,0.3)*(1-seg(u,0.88,1)):0;
+  [dim12,dim25].forEach(d=>{d.material.opacity=dimO;d.visible=dimO>0.02;});
+  // fold table (shot 3), stays folded
+  const tableFold=(t>150&&t<182)?1-seg(t,150,158)+seg(t,174,182):(t>452&&t<480)?1-seg(t,452,458)+seg(t,472,480):1;
+  tablePivot.rotation.z=lerp(0,-1.42,tableFold);
+  stools.forEach((s,i)=>{if(i<3)s.position.x=lerp(2.55,0.1,tableFold);});
+  // laundry doors + drums (shot 4)
+  const doorOpen=shot===4?seg(u,0.12,0.38)*(1-seg(u,0.86,1)):0;
+  laundryDoorL.rotation.y=doorOpen*1.85;laundryDoorR.rotation.y=-doorOpen*1.85;
+  washerDrums.forEach((d,i)=>{d.rotation.x=shot===4?t*(2.2+i):0;});
+  // storage boxes slide (shot 5)
+  storageBoxes.forEach((b,i)=>{
+    const su=shot===7?seg(u,0.15+i*0.14,0.42+i*0.14)*(1-seg(u,0.8,0.97)):0;
+    b.position.x=lerp(-1.9,-1.35,su);
+  });
+  // sofa slide + murphy bed down (shot 6), stays down
+  const murphyDown=(t>297&&t<345)?seg(t,297,309):(t>=345&&t<440)?1-seg(t,345,356):(t>=440&&t<486)?seg(t,466,480):0;
+  const sofaSlide=murphyDown;
+  sofa.position.x=lerp(-4.15,-4.8,sofaSlide);
+  murphyPivot.rotation.x=lerp(-Math.PI/2+0.06,0,murphyDown);
+  // trundle out (shot 7), stays out
+  const trundleOut=(t>298&&t<345)?seg(t,298,310):(t>=345&&t<440)?1-seg(t,345,356):(t>=440&&t<486)?seg(t,468,482):0;
+  trundle.position.x=lerp(-4.1,-0.55,trundleOut);
+  // people
+  people.forEach((p,i)=>{
+    let pop=1;
+    if(shot===0)pop=seg(t,1+i*1.2,2.2+i*1.2);
+    posePerson(p,t,pop);
+    if(shot===8){ // morning bathroom queue shuffle
+      p.position.z-=0.1*(0.5+0.5*Math.sin(t*2.4+i*0.7));
+      p.position.y+=Math.abs(Math.sin(t*4.8+i))*0.05;
+    }
+  });
+  renderer.render(scene,camera);
+}
+
+/* ===== fast local capture: composite WebGL + overlay on 2D canvas ===== */
+const capCanvas=document.createElement('canvas');capCanvas.width=VW;capCanvas.height=VH;
+const capCtx=capCanvas.getContext('2d');
+function roundRectPath(g,x,y,w,h,r){
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+function drawOverlay(g,shot){
+  g.textBaseline='alphabetic';
+  // badge top-right
+  g.font='900 25px Nunito, sans-serif';
+  const bw=252,bh=76,bx=1920-40-bw,by=34;
+  g.fillStyle='#0f766e';roundRectPath(g,bx,by,bw,bh,16);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';
+  g.fillText('HOW AMERICAN',bx+bw/2,by+32);g.fillText('HOMES WORK',bx+bw/2,by+62);
+  const hook=(shot===0||shot===11);
+  if(hook){
+    g.textAlign='left';
+    const lines=shot===0?['5 PEOPLE.','300 SQ FT.']:['SMART — OR','TOO SMALL?'];
+    g.font='900 104px Nunito, sans-serif';
+    g.fillStyle='#17303a';g.fillText(lines[0],56,64+88);
+    const w2=g.measureText(lines[1]).width;
+    g.fillStyle='#0f766e';roundRectPath(g,48,64+104,w2+36,118,14);g.fill();
+    g.fillStyle='#fff';g.fillText(lines[1],66,64+104+88);
+    g.font='900 54px Nunito, sans-serif';
+    const sw3=g.measureText(HEADLINES[shot][1]).width;
+    g.fillStyle='rgba(255,255,255,.92)';roundRectPath(g,48,330,sw3+44,76,16);g.fill();
+    g.fillStyle='#0f766e';
+    g.fillText(HEADLINES[shot][1],70,330+56);
+    if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';g.fillStyle='#5b6b72';
+      g.fillText(HEADLINES[shot][2],60,412+36);}
+  }else{
+    // chapter card top-left
+    g.font='900 46px Nunito, sans-serif';
+    const title=HEADLINES[shot][0];
+    const words=title.split(' ');const lines=[];let cur='';
+    words.forEach(w=>{const test=cur?cur+' '+w:w;
+      if(g.measureText(test).width>680&&cur){lines.push(cur);cur=w;}else cur=test;});
+    if(cur)lines.push(cur);
+    const cardH=64+lines.length*56+18;
+    g.fillStyle='rgba(255,255,255,.96)';
+    g.shadowColor='rgba(30,40,50,.22)';g.shadowBlur=22;g.shadowOffsetY=6;
+    roundRectPath(g,40,34,760,cardH,22);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.textAlign='left';
+    g.font='900 26px Nunito, sans-serif';
+    g.fillStyle=shot===7?'#d64541':'#0f766e';
+    g.fillText(KICKERS[shot],68,34+42);
+    g.font='900 46px Nunito, sans-serif';g.fillStyle='#1c2b33';
+    lines.forEach((ln,i)=>g.fillText(ln,68,34+64+52+i*56));
+    if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';g.fillStyle='#5b6b72';
+      g.fillText(HEADLINES[shot][2],60,412+36);}
+  }
+}
+window.__capture=function(t){
+  renderAt(t);
+  capCtx.setTransform(VW/1920,0,0,VW/1920,0,0);
+  capCtx.drawImage(canvas,0,0,1920,1080);
+  let shot=0;while(shot<11&&t>=BOUNDS[shot+1])shot++;
+  drawOverlay(capCtx,shot);
+  let shotD=0;while(shotD<11&&t>=BOUNDS[shotD+1])shotD++;
+  const sub=cueAt(t)||SUBTITLES[shotD];
+  if(sub){capCtx.font='800 40px Nunito, sans-serif';
+  const sw=capCtx.measureText(sub).width+68;
+  capCtx.fillStyle='rgba(15,35,45,.88)';
+  roundRectPath(capCtx,(1920-sw)/2,1080-44-72,sw,72,36);capCtx.fill();
+  capCtx.fillStyle='#fff';capCtx.textAlign='center';
+  capCtx.fillText(sub,960,1080-44-24);}
+  return capCanvas.toDataURL('image/jpeg',0.92);
+};
+
+window.__seek=renderAt;window.__people=people;window.__scene=scene;
+window.__auditAt=function(t){
+  renderAt(t);scene.updateMatrixWorld(true);
+  const obs=[];
+  house.traverse(o=>{if(o.isMesh&&o.visible&&o!==floor){const b=new THREE.Box3().setFromObject(o);
+    const sz=new THREE.Vector3();b.getSize(sz);
+    if(!isFinite(b.min.x)||sz.y<0.35&&b.max.y<0.4||sz.x>13||sz.z>26||b.min.y>7.6)return;
+    obs.push({name:o.parent===sofa?'sofa':o.parent===murphyPivot?'murphy':o.parent===trundle?'trundle':o.parent===bunk?'bunk':o.parent===kitchen?'kitchen':o.parent===bath?'bath':o.parent===kids?'kids':'house',box:b});}});
+  const hits=[];
+  for(const p of people){
+    const pts=[];
+    p.userData.model.traverse(o=>{if(o.isBone){const v=new THREE.Vector3();o.getWorldPosition(v);pts.push([o.name,v]);}});
+    for(const [bn,v] of pts){
+      for(const ob of obs){
+        const b=ob.box;
+        if(v.x>b.min.x-0.12&&v.x<b.max.x+0.12&&v.y>b.min.y-0.12&&v.y<b.max.y+0.12&&v.z>b.min.z-0.12&&v.z<b.max.z+0.12){
+          const c=new THREE.Vector3();b.getCenter(c);const s2=new THREE.Vector3();b.getSize(s2);
+          hits.push({person:p.userData.name,bone:bn,obstacle:ob.name,t:+t.toFixed(2),
+            c:[+c.x.toFixed(2),+c.y.toFixed(2),+c.z.toFixed(2)],s:[+s2.x.toFixed(2),+s2.y.toFixed(2),+s2.z.toFixed(2)]});
+          break;
+        }
+      }
+    }
+  }
+  return hits;
+};
+window.addEventListener('hf-seek',e=>{renderAt(e.detail.time);});
+const tl=gsap.timeline({paused:true});
+tl.to({},{duration:DUR},0);
+window.__timelines=window.__timelines||{};window.__timelines.main=tl;
+renderAt(0);
+window.__ready=true;
+</script>
+</body></html>
