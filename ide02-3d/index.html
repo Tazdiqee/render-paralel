@@ -403,48 +403,81 @@ const sofaArrow=new THREE.Group();scene.add(sofaArrow);
   sofaArrow.position.set(-2.2,3.1,1.5);
 }
 
-/* ===== people (kit Ide 1 figures) ===== */
+/* ===== people: figur toon menyatu halus (revisi karakter) ===== */
+function capsule(parent,r,len,m,x=0,y=0,z=0){
+  const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,Math.max(0.01,len),6,18),m);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;
+}
 function makePerson(cfg){
   const {h,skin,shirt,pants,hair,hairStyle}=cfg;
   const g=new THREE.Group();g.rotation.order='YXZ';
-  const legH=h*0.46, torsoH=h*0.34, headR=h*0.105;
+  const legH=h*0.46, torsoH=h*0.355, headR=h*0.098;
+  const skinM=mat(skin,.68), shirtM=mat(shirt,.92), pantsM=mat(pants,.92), hairM=mat(hair,.95);
   const hips=new THREE.Group();hips.position.y=legH;g.add(hips);
-  const legs=[];
+  // pelvis celana menyatu ke torso
+  sph(hips,h*0.118,pantsM,0,h*0.012,0,1.18,0.78,0.86);
+  const legs=[],shins=[];
   [-1,1].forEach(s=>{
-    const leg=new THREE.Group();leg.position.set(s*h*0.085,0,0);hips.add(leg);
-    cyl(leg,h*0.052,h*0.042,legH*0.96,mat(pants,.9),0,-legH*0.48,0);
-    box(leg,h*0.085,h*0.05,h*0.17,mat(0x33383f,.7),0,-legH+h*0.025,h*0.035);
-    legs.push(leg);
+    const leg=new THREE.Group();leg.position.set(s*h*0.082,-h*0.01,0);hips.add(leg);
+    capsule(leg,h*0.056,h*0.15,pantsM,0,-h*0.115,0);                 // paha
+    const shin=new THREE.Group();shin.position.y=-h*0.235;leg.add(shin);
+    sph(shin,h*0.047,pantsM,0,0,h*0.008);                             // lutut
+    capsule(shin,h*0.043,h*0.13,pantsM,0,-h*0.105,0);                // betis
+    const shoe=sph(shin,h*0.052,mat(0xf2ede4,.6),0,-h*0.212,h*0.045,0.92,0.55,1.75);
+    sph(shin,h*0.05,mat(0x33383f,.65),0,-h*0.228,h*0.04,0.98,0.34,1.85); // sol sepatu
+    legs.push(leg);shins.push(shin);
   });
-  const torso=cyl(hips,h*0.105,h*0.135,torsoH,mat(shirt,.92),0,torsoH/2,0,24);
-  torso.scale.z=0.74;
-  sph(hips,h*0.115,mat(shirt,.92),0,torsoH*0.92,0,1.34,0.72,0.85);
-  sph(hips,h*0.125,mat(shirt,.92),0,torsoH*0.18,0,1.12,0.8,0.82);
-  const arms=[];
+  // torso lathe: pinggang -> dada -> bahu, pipih depan-belakang
+  const prof=[[0.001,0],[0.105,0.004],[0.122,0.05],[0.112,0.13],[0.122,0.22],[0.132,0.30],[0.118,0.345],[0.07,0.365],[0.001,0.372]]
+    .map(q=>new THREE.Vector2(q[0]*h,q[1]*h));
+  const torso=new THREE.Mesh(new THREE.LatheGeometry(prof,28),shirtM);
+  torso.scale.z=0.74;torso.castShadow=true;torso.receiveShadow=true;hips.add(torso);
+  // kerah + kancing depan
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(h*0.052,h*0.016,10,24),mat(shirt,.9));
+  collar.position.y=torsoH+h*0.008;collar.rotation.x=Math.PI/2;collar.scale.y=0.8;collar.castShadow=true;hips.add(collar);
+  for(let i=0;i<3;i++)sph(hips,h*0.011,mat(0xffffff,.5),0,h*(0.13+i*0.085),h*0.088-i*h*0.004);
+  const arms=[],forearms=[];
   [-1,1].forEach(s=>{
-    const arm=new THREE.Group();arm.position.set(s*h*0.145,torsoH*0.94,0);hips.add(arm);
-    const up=cyl(arm,h*0.042,h*0.036,h*0.26,mat(shirt,.92),s*h*0.02,-h*0.13,0);
-    up.rotation.z=s*0.1;
-    sph(arm,h*0.045,mat(skin,.75),s*h*0.05,-h*0.285,0);
-    arms.push(arm);
+    const arm=new THREE.Group();arm.position.set(s*h*0.128,torsoH*0.93,0);hips.add(arm);
+    sph(arm,h*0.058,shirtM,s*h*0.012,h*0.008,0,1,0.92,0.95);          // bahu
+    capsule(arm,h*0.045,h*0.105,shirtM,s*h*0.02,-h*0.082,0);         // lengan atas (lengan baju)
+    const fore=new THREE.Group();fore.position.set(s*h*0.032,-h*0.168,0);arm.add(fore);
+    sph(fore,h*0.04,skinM,0,0,0);                                     // siku
+    capsule(fore,h*0.036,h*0.095,skinM,0,-h*0.072,0);                // lengan bawah
+    const hand=sph(fore,h*0.042,skinM,0,-h*0.158,h*0.006,0.82,1.18,0.55); // tangan
+    sph(fore,h*0.018,skinM,-s*h*0.032,-h*0.145,h*0.02);              // ibu jari
+    arms.push(arm);forearms.push(fore);
   });
-  cyl(hips,headR*0.42,headR*0.48,h*0.07,mat(skin,.75),0,torsoH+h*0.03,0);
-  const head=new THREE.Group();head.position.y=torsoH+h*0.065+headR*0.92;hips.add(head);
-  sph(head,headR,mat(skin,.72),0,0,0,0.92,1.05,0.96);
-  sph(head,headR*0.16,mat(skin,.72),0,-headR*0.08,headR*0.95);
-  [-1,1].forEach(s=>sph(head,headR*0.11,mat(0x26221f,.5),s*headR*0.36,headR*0.14,headR*0.86));
-  sph(head,headR*0.3,mat(0xe8a0a0,.8),0,-headR*0.42,headR*0.8,1,0.45,0.5);
-  const hairM=mat(hair,.95);
+  capsule(hips,headR*0.4,h*0.035,skinM,0,torsoH+h*0.028,0);           // leher
+  const head=new THREE.Group();head.position.y=torsoH+h*0.055+headR*0.95;hips.add(head);
+  sph(head,headR,skinM,0,0,0,0.94,1.04,0.97);                         // tengkorak
+  sph(head,headR*0.82,skinM,0,-headR*0.42,headR*0.16,0.88,0.78,0.85); // rahang/pipi
+  [-1,1].forEach(s=>sph(head,headR*0.2,skinM,s*headR*0.92,-headR*0.08,0,0.45,0.72,0.6)); // telinga
+  [-1,1].forEach(s=>{
+    sph(head,headR*0.17,mat(0xffffff,.35),s*headR*0.36,headR*0.1,headR*0.84,0.82,1.05,0.5); // mata putih
+    sph(head,headR*0.095,mat(0x2b2118,.35),s*headR*0.36,headR*0.1,headR*0.96,0.9,1.05,0.5); // iris
+    sph(head,headR*0.035,mat(0xffffff,.3),s*headR*0.33,headR*0.17,headR*1.03);               // kilau
+    const brow=capsule(head,headR*0.045,headR*0.3,hairM,s*headR*0.37,headR*0.42,headR*0.86);
+    brow.rotation.z=Math.PI/2+s*0.14;brow.rotation.y=s*0.25;
+    sph(head,headR*0.19,mat(0xe59a8a,.85),s*headR*0.58,-headR*0.3,headR*0.74,1,0.62,0.4);    // pipi
+  });
+  sph(head,headR*0.15,skinM,0,-headR*0.14,headR*0.95,0.8,1.05,0.8);   // hidung
+  const mouth=new THREE.Mesh(new THREE.TorusGeometry(headR*0.24,headR*0.045,8,20,Math.PI*0.85),mat(0x9c5548,.6));
+  mouth.position.set(0,-headR*0.34,headR*0.86);mouth.rotation.z=Math.PI*1.075;mouth.castShadow=true;head.add(mouth); // senyum tertutup
   if(hairStyle==='bun'){
-    sph(head,headR*1.04,hairM,0,headR*0.34,-headR*0.18,0.98,0.82,1);
-    sph(head,headR*0.45,hairM,0,headR*0.95,-headR*0.55);
-  }else if(hairStyle==='long'){
-    sph(head,headR*1.05,hairM,0,headR*0.3,-headR*0.2,1,0.9,1);
-    sph(head,headR*0.95,hairM,0,-headR*0.75,-headR*0.62,0.92,1.25,0.6);
+    sph(head,headR*1.05,hairM,0,headR*0.36,-headR*0.22,0.99,0.86,1.02);
+    sph(head,headR*0.9,hairM,0,headR*0.62,headR*0.34,1.02,0.55,0.72);  // poni
+    sph(head,headR*0.46,hairM,0,headR*1.02,-headR*0.58);               // sanggul
+    [-1,1].forEach(s=>{const lock=capsule(head,headR*0.2,headR*0.85,hairM,s*headR*0.88,-headR*0.35,-headR*0.28);
+      lock.rotation.z=s*0.12;});                                        // rambut sisi
   }else{
-    sph(head,headR*1.03,hairM,0,headR*0.38,-headR*0.14,0.97,0.78,0.99);
+    sph(head,headR*1.04,hairM,0,headR*0.42,-headR*0.2,0.99,0.8,1.0);
+    sph(head,headR*0.88,hairM,0,headR*0.68,headR*0.3,1.0,0.5,0.7);     // poni pendek
+    const beard=new THREE.Mesh(new THREE.TorusGeometry(headR*0.62,headR*0.2,10,24,Math.PI*0.95),hairM);
+    beard.position.set(0,-headR*0.52,headR*0.42);beard.rotation.z=Math.PI*1.02;beard.rotation.x=0.5;
+    beard.scale.set(1.05,0.9,0.8);beard.castShadow=true;head.add(beard); // janggut tipis
   }
-  g.userData={hips,legs,arms,head,legH,torsoH,h};
+  g.userData={hips,legs,shins,arms,forearms,head,legH,torsoH,h};
   scene.add(g);
   return g;
 }
@@ -453,68 +486,124 @@ const guest=makePerson({h:5.8,skin:0xc68863,shirt:0x2a6f97,pants:0x5b4a68,hair:0
 const people=[hero,guest];
 const personNames={hero,guest};
 
-/* cat (optional, simple) */
+/* cat: badan menyatu, telinga, mata, kumis, ekor melengkung */
 const cat=new THREE.Group();scene.add(cat);
 {
-  const cm=mat(0x8a8f98,.95);
-  sph(cat,0.42,cm,0,0.42,0,1.25,0.8,0.85);
-  sph(cat,0.3,cm,0.52,0.68,0);
-  [-1,1].forEach(s=>{const ear=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.3,10),cm);
-    ear.position.set(0.52,1.0,s*0.17);ear.castShadow=true;cat.add(ear);});
-  const tail=cyl(cat,0.07,0.05,0.85,cm,-0.62,0.75,0);tail.rotation.z=0.7;
-  [[0.32,0.2],[0.32,-0.2],[-0.32,0.2],[-0.32,-0.2]].forEach(p=>cyl(cat,0.08,0.07,0.42,cm,p[0],0.21,p[1]));
+  const cm=mat(0x8a8f98,.95),cmD=mat(0x6e737c,.95),pink=mat(0xe5a3b4,.8);
+  sph(cat,0.42,cm,0,0.44,0,1.28,0.82,0.88);
+  sph(cat,0.3,cm,0.54,0.72,0,0.95,0.92,0.92);
+  [-1,1].forEach(s=>{
+    const ear=new THREE.Mesh(new THREE.ConeGeometry(0.14,0.32,12),cm);
+    ear.position.set(0.5,1.04,s*0.17);ear.rotation.x=s*0.18;ear.castShadow=true;cat.add(ear);
+    const inner=new THREE.Mesh(new THREE.ConeGeometry(0.075,0.18,10),pink);
+    inner.position.set(0.56,1.02,s*0.17);inner.rotation.x=s*0.18;cat.add(inner);
+    sph(cat,0.05,mat(0x22303a,.4),0.8,0.78,s*0.12);
+    for(let i=0;i<2;i++){const w=cyl(cat,0.008,0.008,0.34,mat(0xf5f5f5,.6),0.82,0.62-i*0.06,s*0.24);
+      w.rotation.x=Math.PI/2+s*(0.5+i*0.25);w.castShadow=false;}
+  });
+  sph(cat,0.045,pink,0.83,0.66,0,0.7,0.6,1);
+  [[0.34,0.2],[0.34,-0.2],[-0.34,0.2],[-0.34,-0.2]].forEach(p=>{
+    capsule(cat,0.085,0.24,cm,p[0],0.22,p[1]);
+    sph(cat,0.095,cmD,p[0]+0.04,0.06,p[1],1.25,0.55,1);});
+  const tail1=capsule(cat,0.07,0.42,cm,-0.62,0.62,0);tail1.rotation.z=0.85;
+  const tail2=capsule(cat,0.06,0.34,cmD,-0.88,0.98,0);tail2.rotation.z=0.25;
 }
 
 /* keyframes [t,x,y,z,rotY,pose] pose 0 stand, 1 sit, 2 lie head-to-wall(-x) */
 const KEYS={
  hero:[
   [0,2.6,0,1.5,-1.57,0],[5.8,2.6,0,1.5,-1.57,0],
-  [6.6,0.6,0,-1.9,-1.57,0],[7.4,-3.1,0,-1.9,-1.57,0],[8.0,-4.12,0.82,0.2,1.57,1],[12.6,-4.12,0.82,0.2,1.57,1],
-  [13.3,-3.1,0,-1.9,1.57,0],[14.2,-1.2,0,-3.2,3.14,0],[15.0,-1.15,0,-5.4,-1.57,0],[16.2,-2.85,0.62,-5.4,-1.57,1],[18.2,-2.85,0.62,-5.4,-1.57,1],
+  [6.4,2.6,0,-2.7,-3.14,0],[7.2,-2.4,0,-2.7,-1.57,0],[7.7,-3.3,0,-0.6,-1.57,0],[8.2,-3.88,0.28,0.2,1.57,1],[12.6,-3.88,0.28,0.2,1.57,1],
+  [13.2,-3.3,0,-0.8,1.57,0],[13.7,-2.4,0,-2.7,1.57,0],[14.2,-0.15,0,-3.2,3.14,0],[15.0,-0.15,0,-5.4,-1.57,0],[16.2,-2.85,0.62,-5.4,-1.57,1],[18.2,-2.85,0.62,-5.4,-1.57,1],
   [19.0,-1.15,0,-5.4,1.57,0],[20.0,2.2,0,-2.5,0.6,0],[20.8,4.3,0,1.5,-1.57,0],[25.2,4.3,0,1.5,-1.57,0],
-  [28.6,4.3,0,1.5,-1.57,0],[29.6,2.1,0,1.5,-1.57,0],[30.4,0.6,1.15,1.5,0,0.6],[31.2,0.55,1.98,1.5,0,2],[38.4,0.55,1.98,1.5,0,2], // origin di kaki, kepala ke dinding x~-5.0,
-  [39.2,0.6,1.15,1.5,0,0.6],[39.9,2.1,0,1.5,1.57,0],[40.6,4.3,0,1.5,-1.57,0],[42.4,4.3,0,1.5,-1.57,0],
-  [43.4,1.2,0,3.6,-2.2,0],[44.4,-2.2,0,3.4,-1.57,0],[45.4,-2.65,0,0.4,0,0],[46.0,-2.35,0,-2.5,0,0],[46.4,0.8,0,-2.6,2.6,0],
+  [28.6,4.3,0,1.5,-1.57,0],[29.6,2.1,0,1.5,-1.57,0],[30.3,1.05,0.42,1.5,1.57,1],[30.8,0.8,1.35,1.5,0.7,1.5],[31.3,0.55,1.98,1.5,0,2],[38.4,0.55,1.98,1.5,0,2], // origin di kaki, kepala ke dinding x~-5.0,
+  [39.2,1.05,0.42,1.5,1.57,1],[39.9,2.1,0,1.5,1.57,0],[40.6,4.3,0,1.5,-1.57,0],[42.4,4.3,0,1.5,-1.57,0],
+  [43.4,1.2,0,5.4,-2.2,0],[44.4,-2.62,0,5.4,-1.57,0],[45.2,-2.62,0,0.4,3.14,0],[46.0,-2.35,0,-2.1,0,0],[46.4,0.8,0,-2.2,2.6,0],[47.2,2.9,0,-1.4,0.6,0],
   [48.0,2.6,0,1.5,-1.57,0],[53.5,2.6,0,1.5,-1.57,0],
  ],
  guest:[
   [0,3.65,0,-13.5,0,0],[40.0,3.65,0,-13.5,0,0],
-  [42.2,3.65,0,-10.6,0,0],[43.6,3.65,0,-7.4,0,0],[46.4,3.65,0,-7.4,-0.5,0],
-  [47.6,3.65,0,-10.6,3.14,0],[48.8,3.65,0,-13.5,3.14,0],[53.5,3.65,0,-13.5,3.14,0],
+  [42.2,3.65,0,-10.6,0,0],[43.6,3.2,0,-6.55,0,0],[46.4,3.2,0,-6.55,-0.5,0],
+  [47.6,3.2,0,-10.6,-3.14,0],[48.8,3.65,0,-13.5,-3.14,0],[53.5,3.65,0,-13.5,-3.14,0],
  ],
 };
+/* jarak kumulatif antar-keyframe: fase langkah dari jarak, bukan waktu */
+Object.values(KEYS).forEach(keys=>{
+  let d=0;keys.forEach((k,i)=>{
+    if(i>0)d+=Math.hypot(k[1]-keys[i-1][1],k[3]-keys[i-1][3]);
+    k.push(d);
+  });
+});
 function sampleKeys(keys,t){
   if(t<=keys[0][0])return keys[0].slice();
   for(let i=1;i<keys.length;i++){
     if(t<=keys[i][0]){
       const a=keys[i-1],b=keys[i];
-      const u=smooth((t-a[0])/Math.max(0.001,b[0]-a[0]));
+      const raw=(t-a[0])/Math.max(0.001,b[0]-a[0]);
+      const uPos=raw;                       // posisi linear: kecepatan kontinu, tidak berhenti-jalan
+      const uPose=smooth(raw);              // pose/rotasi tetap halus
       let dr=b[4]-a[4];while(dr>Math.PI)dr-=2*Math.PI;while(dr<-Math.PI)dr+=2*Math.PI;
-      return [t,lerp(a[1],b[1],u),lerp(a[2],b[2],u),lerp(a[3],b[3],u),a[4]+dr*u,lerp(a[5],b[5],u)];
+      return [t,lerp(a[1],b[1],uPos),lerp(a[2],b[2],uPose),lerp(a[3],b[3],uPos),
+              a[4]+dr*uPose,lerp(a[5],b[5],uPose),lerp(a[6],b[6],uPos)];
     }
   }
   return keys[keys.length-1].slice();
 }
 function posePerson(p,name,t,popScale){
   const s=sampleKeys(KEYS[name],t);
+  const sNext=sampleKeys(KEYS[name],t+0.08);
+  const speed=Math.hypot(sNext[1]-s[1],sNext[3]-s[3])/0.08;      // ft/dtk desain
   const u=p.userData;
   const lie=clamp(s[5]-1,0,1), sit=clamp(s[5],0,1)*(1-lie);
-  const moving=Math.abs(s[5]%1)>0.01&&lie<0.5;
+  const walkAmt=clamp(speed/2.2,0,1)*(1-sit)*(1-lie);
+  const phase=s[6]/2.15*Math.PI*2;                                // stride 2,15 ft
   p.position.set(s[1],s[2],s[3]);
-  p.rotation.set(0,s[4],lie*Math.PI/2); // lie: body up-axis -> -x (head to wall)
-  u.hips.position.y=u.legH*(1-sit*0.42);
+  p.rotation.set(0,s[4],lie*Math.PI/2);
+  // bob tubuh mengikuti langkah + napas halus; berat badan bergeser saat duduk/berdiri
+  const trans=sit*(1-sit)*4;
+  u.hips.position.y=u.legH*(1-sit*0.42)+Math.abs(Math.sin(phase))*0.09*walkAmt+Math.sin(t*1.7)*0.012*(1-walkAmt);
+  u.hips.position.z=trans*0.16;                                   // condong saat transisi duduk
+  u.hips.rotation.x=trans*0.34+walkAmt*0.07+lie*0.05;             // lean transisi/jalan
+  u.hips.rotation.z=Math.sin(phase)*0.045*walkAmt;
+  u.hips.rotation.y=Math.sin(phase)*0.09*walkAmt;                // goyang pinggul jalan
   u.legs.forEach((leg,i)=>{
-    leg.rotation.x=sit*-1.08+(moving?Math.sin(t*7+i*Math.PI)*0.25:0);
+    const ph=phase+i*Math.PI;
+    leg.rotation.x=sit*-1.5+Math.sin(ph)*0.45*walkAmt;
+    leg.rotation.z=(i?-1:1)*0.035;
+    // lutut menekuk saat kaki mengayun ke depan & saat duduk; lurus saat menapak
+    u.shins[i].rotation.x=sit*1.45+(0.09+Math.max(0,Math.sin(ph-0.7))*0.83)*walkAmt+lie*0.06+Math.max(0,-Math.cos(ph))*0.2*walkAmt; // toe-off
   });
-  // guest shrug in trade-off shot; hero wave in closing
-  const shrug=(name==='guest')?seg(t,43.8,44.4)*(1-seg(t,46.2,46.9)):0;
+  const shrug=(name==='guest')?seg(t,43.8,44.4)*(1-seg(t,45.9,46.5)):0;
   const wave=(name==='hero')?seg(t,49.5,50.2)*(1-seg(t,52.6,53.3)):0;
+  const deskSit=(name==='hero')?seg(t,14.6,15.6)*(1-seg(t,18.2,19.0)):0;   // kerja di meja
+  const tidy=(name==='hero')?seg(t,43.2,44.0)*(1-seg(t,46.0,46.8)):0;      // beres-beres trade-off
+  const point=(name==='hero')?seg(t,21.0,21.8)*(1-seg(t,24.6,25.4)):0;     // menunjuk sofa melipat
+  const reachBed=(name==='hero')?seg(t,26.4,27.2)*(1-seg(t,28.8,29.6)):0;  // meraih panel Murphy turun
   u.arms.forEach((arm,i)=>{
-    arm.rotation.x=lie*-0.15+sit*-0.55+(moving?Math.sin(t*7+i*Math.PI)*0.3:Math.sin(t*1.6+i*2.1)*0.05);
-    arm.rotation.z=(i?-1:1)*(-0.1+lie*0.24)+shrug*(i?-1:1)*1.15;
-    if(wave&&i===1){arm.rotation.z=wave*2.6;arm.rotation.x=Math.sin(t*9)*0.35*wave;}
+    const ph=phase+(i?0:Math.PI);                                  // lengan berlawanan kaki
+    let rx=Math.sin(ph)*0.45*walkAmt+sit*-0.38+lie*-0.12;
+    let rz=(i?-1:1)*-(0.12+walkAmt*0.11);
+    let elbow=-0.12-walkAmt*(0.25+Math.max(0,Math.sin(ph))*0.26);                                  // siku natural saat berdiri/jalan
+    if(deskSit>0){rx=lerp(rx,-0.92,deskSit);elbow=lerp(elbow,-0.55,deskSit);}       // tangan di meja/kerja
+    if(tidy>0){const alt=Math.sin(t*3.4+i*Math.PI)*0.22;
+      rx=lerp(rx,-0.62+alt,tidy);elbow=lerp(elbow,-0.35,tidy);}                      // meraih/memegang bergantian
+    if(point>0&&i===1){rx=lerp(rx,-1.35,point);elbow=lerp(elbow,-0.08,point);}      // menunjuk transformasi
+    if(reachBed>0){rx=lerp(rx,-1.5,reachBed);elbow=lerp(elbow,-0.15,reachBed);}     // dua tangan meraih panel
+    if(shrug>0){rz+=(i?-1:1)*0.52*shrug;rx=lerp(rx,-0.35,shrug);elbow=lerp(elbow,-2.15,shrug);} // bahu+tangan bingung
+    if(lie>0)elbow=lerp(elbow,-0.55,lie);                          // tangan di atas perut/selimut
+    arm.rotation.x=rx;arm.rotation.z=rz;
+    u.forearms[i].rotation.x=elbow;
+    if(wave&&i===1){arm.rotation.z=wave*2.55;arm.rotation.x=Math.sin(t*9)*0.3*wave;
+      u.forearms[i].rotation.x=-0.25+Math.sin(t*9+0.6)*0.35*wave;}
   });
-  u.head.rotation.y=Math.sin(t*0.7+p.position.x)*0.14*(1-lie)+shrug*Math.sin(t*3.2)*0.3;
+  // kepala menoleh ke aksi: meja saat kerja, sofa/panel saat transformasi, tamu saat trade-off
+  let lookY=Math.sin(t*0.6+p.position.x)*0.1*(1-lie),lookX=deskSit*0.32+tidy*0.28;
+  if(point>0||reachBed>0)lookY=lerp(lookY,0.12,Math.max(point,reachBed));
+  if(name==='hero'&&t>43&&t<47)lookY=lerp(lookY,-0.55,seg(t,43.4,44.2)*(1-seg(t,46.2,47.0)));
+  if(shrug>0){lookY+=Math.sin(t*4.2)*0.4*shrug;lookX+=0.1*shrug;}
+  u.head.rotation.y=lookY*(1-lie);
+  u.head.rotation.x=lookX*(1-lie)+lie*-0.1;
+  u.head.rotation.z=shrug*0.16+walkAmt*Math.sin(phase)*0.02;
   const sc=popScale*(1+Math.sin(t*2+p.position.z)*0.004);
   p.scale.setScalar(Math.max(0.001,sc));
   p.visible=popScale>0.02;
@@ -670,7 +759,7 @@ function renderAt(t){
   cat.rotation.y=lerp(-0.7,-2.2,catNight);
   // people
   posePerson(hero,'hero',t,shot===0?seg(t,0.4,0.95):1);
-  posePerson(guest,'guest',t,seg(t,39.6,40.3)*(1-seg(t,47.9,48.6)));
+  posePerson(guest,'guest',t,seg(t,39.6,40.3)*(1-seg(t,46.7,47.3)));
   if(!window.__noRender)renderer.render(scene,camera);
 }
 /* window perch for cat (static, clear of people paths) */
@@ -692,7 +781,11 @@ function auditAt(tFinal){
     if(obs==='sofa'&&t>6.8&&t<13.6)return true;              // sitting on sofa + transitions
     if(obs==='chair'&&t>14.2&&t<19.4)return true;            // sitting at desk
     if(obs==='desk'&&t>14.2&&t<19.4)return true;             // arms over desk
-    if(obs==='murphy'&&t>29.4&&t<40.2)return true;           // climbing on / lying in bed
+    if(obs==='murphy'&&t>29.4&&t<40.2)return true;
+    if((obs==='sofa'||obs==='coffee')&&t>42.8&&t<46.8)return true; // tangan beres-beres menyentuh sofa/meja kopi
+    if(obs==='chair'&&t>13.2&&t<14.8)return true;                   // mendekati kursi kantor
+    if(obs==='murphy'&&t>12.2&&t<13.9)return true;                  // bangkit dari sofa di depan panel
+    if(obs==='kitchenette'&&t>14.8&&t<15.9)return true;             // tangan di dekat meja kantor/kitchenette           // climbing on / lying in bed
     return false;
   };
   const personMeshes={};
@@ -711,7 +804,7 @@ function auditAt(tFinal){
           const iy=Math.min(_b1.max.y,_b2.max.y)-Math.max(_b1.min.y,_b2.min.y);
           const iz=Math.min(_b1.max.z,_b2.max.z)-Math.max(_b1.min.z,_b2.min.z);
           const depth=Math.min(ix,iy,iz);
-          if(depth>0.02)hits.push({t:+tFinal.toFixed(2),person:name,obs:ob.name,depth:+depth.toFixed(3)});
+          if(depth>0.02)hits.push({t:+tFinal.toFixed(2),person:name,obs:ob.name,depth:+depth.toFixed(3),part:pm.geometry.type+'@'+pm.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(2)).join(',')+' obs@'+ob.mesh.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(2)).join(',')});
         }
       });
     });
