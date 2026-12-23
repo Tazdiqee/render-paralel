@@ -459,7 +459,6 @@ function makePerson(cfg){
     sph(head,headR*0.035,mat(0xffffff,.3),s*headR*0.33,headR*0.17,headR*1.03);               // kilau
     const brow=capsule(head,headR*0.045,headR*0.3,hairM,s*headR*0.37,headR*0.42,headR*0.86);
     brow.rotation.z=Math.PI/2+s*0.14;brow.rotation.y=s*0.25;
-    sph(head,headR*0.19,mat(0xe59a8a,.85),s*headR*0.58,-headR*0.3,headR*0.74,1,0.62,0.4);    // pipi
   });
   sph(head,headR*0.15,skinM,0,-headR*0.14,headR*0.95,0.8,1.05,0.8);   // hidung
   const mouth=new THREE.Mesh(new THREE.TorusGeometry(headR*0.24,headR*0.045,8,20,Math.PI*0.85),mat(0x9c5548,.6));
