@@ -17,6 +17,7 @@ body{background:#e9e7e2}
 #concept{position:absolute;top:412px;left:60px;color:#5b6b72;font-weight:800;font-size:34px}
 #tagline{display:none}
 #subtitle{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:1500px;background:rgba(15,35,45,.88);color:#fff;font-weight:800;font-size:40px;line-height:1.2;padding:16px 34px;border-radius:999px;text-align:center;white-space:nowrap}
+#bignum{position:absolute;top:196px;left:40px;background:#0f766e;color:#fff;font-weight:900;font-size:88px;line-height:1;padding:20px 34px;border-radius:24px;box-shadow:0 8px 26px rgba(30,40,50,.30);display:none;letter-spacing:.5px}
 #vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
 </style></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="497.14" data-width="1920" data-height="1080" data-fps="30">
@@ -24,7 +25,7 @@ body{background:#e9e7e2}
 <div id="vignette"></div>
 <div id="badge">HOW AMERICAN<br>HOMES WORK</div>
 <div id="card"><div class="kicker"></div><div class="title"></div></div>
-<div id="headline"></div><div id="subline"></div><div id="concept"></div>
+<div id="headline"></div><div id="bignum"></div><div id="subline"></div><div id="concept"></div>
 <div id="subtitle"></div>
 <div id="tagline">Small spaces. Hidden problems. Real costs.</div>
 </div>
@@ -75,6 +76,52 @@ const HEADLINES=[
 ];
 const KICKERS=["THE HOOK","THE FLOOR PLAN","FRONT","MIDDLE","MIDDLE","BACK","NIGHT","STORAGE","DAILY ROUTINE","LIGHT & AIR","REAL COSTS","THE TRADE-OFF"];
 const SUBTITLES=["Five people. One bathroom. Three hundred square feet.","Front, middle, back — in that order.","No parents' bedroom. The wall is hiding the answer.","One cook at a time.","Everybody meets in the middle.","A room that changes shape on schedule.","Count it: two parents, three kids, four beds.","Every object has to earn its space.","The home resets twice a day.","A tight home needs to breathe on purpose.","$45,000 to $120,000 — example math, not a quote.","Smart small living — or simply too small?"];
+
+
+/* ===== animated count-up numbers, synced to VO cues (raw time) =====
+   [start, countEnd, holdEnd, template, from, to, from2, to2]  {n}/{m} placeholders.
+   Count finishes exactly when the VO finishes saying the number. */
+const NUMBERS=[
+ [45.12,46.60,47.60,"{n} FT WIDE",0,12],
+ [46.60,48.33,49.60,"{n} FT LONG",0,25],
+ [48.56,51.57,51.62,"12 × 25 = {n} SQ FT",0,300],
+ [51.62,53.67,55.60,"{n} FT CEILINGS",0,9],
+ [192.84,197.85,199.60,"{n} PEOPLE · 1 SHOWER · 1 TOILET",0,5],
+ [249.25,251.80,252.30,"BED #{n}",0,1],
+ [255.01,257.02,257.30,"BED #{n} + BED #{m}",1,2,2,3],
+ [259.85,262.48,262.70,"BED #{n}",3,4],
+ [262.75,266.79,269.00,"{n} PEOPLE · {m} BEDS · 1 BATHROOM",0,5,0,4],
+ [402.90,406.84,406.84,"${n} / SQ FT",0,150],
+ [406.84,409.80,409.80,"${n}–${m} / SQ FT",150,300,150,400],
+ [409.80,412.68,413.10,"≈ ${n} TOTAL",0,45000],
+ [415.30,421.24,421.60,"300 SQ FT × $150 = ${n}",0,45000],
+ [424.18,428.43,428.60,"${n}–${m}",45000,90000,45000,120000],
+ [436.48,441.09,441.40,"RENT ${n} / MONTH",0,1893],
+ [449.94,453.69,454.60,"{n} SQ FT · SLEEPS 5",0,300],
+];
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
+function countVal(t,a,b,from,to){
+  if(t>=b)return to;
+  const u=clamp((t-a)/(b-a),0,1), e=1-Math.pow(1-u,3); // ease-out, lands on the spoken word
+  return from+(to-from)*e;
+}
+function bigNumAt(rawT){
+  for(const w of NUMBERS){
+    if(rawT>=w[0]&&rawT<w[2]){
+      let txt=w[3].replace('{n}',fmtN(countVal(rawT,w[0],w[1],w[4],w[5])));
+      if(w.length>6)txt=txt.replace('{m}',fmtN(countVal(rawT,w[0],w[1],w[6],w[7])));
+      return txt;
+    }
+  }
+  return '';
+}
+/* Opening hook lines appear sentence by sentence with count-up (Nur: no static opening) */
+function hookLinesAt(rawT){
+  if(rawT<1.64)return [fmtN(countVal(rawT,0.30,1.35,0,5))+' PEOPLE.',''];
+  if(rawT<2.75)return ['5 PEOPLE.',fmtN(countVal(rawT,1.64,2.57,0,1))+' BATHROOM.'];
+  if(rawT<5.04)return ['5 PEOPLE. 1 BATHROOM.',fmtN(countVal(rawT,2.75,4.57,0,300))+' SQ FT.'];
+  return ['5 PEOPLE. 1 BATHROOM.','300 SQ FT.'];
+}
 
 /* ===== renderer / scene ===== */
 const VW=parseInt(new URLSearchParams(location.search).get('w')||'1920');
@@ -518,8 +565,45 @@ const trundleArrow=new THREE.Group();scene.add(trundleArrow);
 
 /* ===== people: GLB rig (teen16) clones, recolored family cast, blush OFF ===== */
 const gltf=await new GLTFLoader().loadAsync('./assets/karakter.glb');
+function masculinize(model,cfg){
+  // No male GLB variant exists in the workspace (only the approved female teen16 +
+  // a rejected broken-skinning boy), so male clones get real mesh changes:
+  // long bob hair compressed to a short male cut (hair + outline groups),
+  // thicker brows. Beard (dad) / cap (kid1) are added on the Head bone below.
+  model.traverse(o=>{
+    if(!o.isMesh)return;
+    o.geometry=o.geometry.clone();
+    const pos=o.geometry.attributes.position, idx=o.geometry.index;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const groups=o.geometry.groups.length?o.geometry.groups:[{start:0,count:idx?idx.count:pos.count,materialIndex:0}];
+    const done=new Set();
+    for(const gr of groups){
+      const m=mats[gr.materialIndex||0]; if(!m)continue;
+      const base=m.name.replace(/_shade$/,'');
+      if(!['hair','outline','brow'].includes(base))continue;
+      for(let i=gr.start;i<gr.start+gr.count;i++){
+        const vi=idx?idx.getX(i):i;
+        if(done.has(vi))continue; done.add(vi);
+        let x=pos.getX(vi),y=pos.getY(vi),z=pos.getZ(vi);
+        if(base==='brow'){ y=1.78+(y-1.78)*1.25; }
+        else if(y>1.40&&y<1.86){ y=1.86+(y-1.86)*0.10; x*=0.90; if(z<0)z*=0.85; }
+        pos.setXYZ(vi,x,y,z);
+      }
+    }
+    pos.needsUpdate=true;
+  });
+}
+function headAttach(model,bones,mesh,target){
+  model.updateMatrixWorld(true);
+  const bp=new THREE.Vector3(); bones.Head.getWorldPosition(bp);
+  const s=model.scale.x;
+  mesh.position.set(target[0]-bp.x/s,target[1]-bp.y/s,target[2]-bp.z/s);
+  mesh.castShadow=true;
+  bones.Head.add(mesh);
+}
 function makePerson(cfg){
   const model=SkeletonUtils.clone(gltf.scene);
+  if(cfg.male)masculinize(model,cfg);
   model.traverse(o=>{
     if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=false;
     const mats=Array.isArray(o.material)?o.material:[o.material];
@@ -532,7 +616,7 @@ function makePerson(cfg){
     o.material=Array.isArray(o.material)?cloned:cloned[0];
   });
   const g=new THREE.Group();g.rotation.order='YXZ';
-  model.scale.setScalar(cfg.h/2.08); // GLB model is 2.08 units tall; scene unit = ft
+  const ms=cfg.h/2.08; model.scale.set(ms*(cfg.broad||1),ms,ms); // GLB 2.08 units tall; scene unit = ft
   g.add(model);scene.add(g);
   const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
   const mixer=new THREE.AnimationMixer(model);const acts={};
@@ -543,13 +627,28 @@ function makePerson(cfg){
     rest:{}};
   for(const n of ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftArm','RightArm','LeftForeArm','RightForeArm','Spine','Head'])
     if(bones[n])g.userData.rest[n]=bones[n].rotation.clone();
+  if(cfg.beard&&bones.Head){
+    const bm=new THREE.MeshStandardMaterial({color:cfg.colors.hair,roughness:.85});
+    const beard=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,18),bm);
+    beard.scale.set(0.48,0.34,0.36);
+    headAttach(model,bones,beard,[0,1.33,0.05]);
+  }
+  if(cfg.cap&&bones.Head){
+    const cm=new THREE.MeshStandardMaterial({color:cfg.cap,roughness:.7});
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.55),cm);
+    dome.scale.set(0.70,0.44,0.70);
+    headAttach(model,bones,dome,[0,1.84,-0.02]);
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.035,24),cm);
+    brim.scale.set(0.58,1,0.62);
+    headAttach(model,bones,brim,[0,1.87,0.26]);
+  }
   return g;
 }
-const dad =makePerson({name:'dad', h:5.8,colors:{shirt:0x2a6f97,hoodie:0x2a6f97,pants:0x37474f,shorts:0x37474f,hair:0x2d2118,skin:0xc68863}});
+const dad =makePerson({name:'dad', h:5.8,male:true,beard:true,broad:1.16,colors:{shirt:0x2a6f97,hoodie:0x2a6f97,pants:0x37474f,shorts:0x37474f,hair:0x2d2118,skin:0xc68863}});
 const mom =makePerson({name:'mom', h:5.45,colors:{shirt:0xe76f51,hoodie:0xe76f51,pants:0x5b4a68,shorts:0x5b4a68,hair:0x4a2c17,skin:0xe0ac84}});
-const kid1=makePerson({name:'kid1',h:4.5, colors:{shirt:0xf5b921,hoodie:0xf5b921,pants:0x2e6f73,shorts:0x2e6f73,hair:0x1f1710,skin:0xd99e73}});
-const kid2=makePerson({name:'kid2',h:4.1, colors:{shirt:0x9b5de5,hoodie:0x9b5de5,pants:0x35507a,shorts:0x35507a,hair:0x3a2413,skin:0xe8b48c}});
-const kid3=makePerson({name:'kid3',h:3.7, colors:{shirt:0x2a9d8f,hoodie:0x2a9d8f,pants:0xb5542d,shorts:0xb5542d,hair:0x241a12,skin:0xc68863}});
+const kid1=makePerson({name:'kid1',h:4.5,male:true,cap:0xd64541,broad:1.07, colors:{shirt:0xf5b921,hoodie:0xf5b921,pants:0x2e6f73,shorts:0x2e6f73,hair:0x1f1710,skin:0xd99e73}});
+const kid2=makePerson({name:'kid2',h:4.1, colors:{shirt:0xef6f9c,hoodie:0xef6f9c,pants:0x35507a,shorts:0x35507a,hair:0x3a2413,skin:0xe8b48c}});
+const kid3=makePerson({name:'kid3',h:3.7,male:true,broad:1.05, colors:{shirt:0x2a9d8f,hoodie:0x2a9d8f,pants:0xb5542d,shorts:0xb5542d,hair:0x241a12,skin:0xc68863}});
 const people=[dad,mom,kid1,kid2,kid3];
 
 /* Anchors per act: [x,y,z,rotY,pose] pose 0 stand 1 sit 2 lie(head -z) 3 lie(head +z).
@@ -621,6 +720,10 @@ function posePerson(p,t,popScale){
   setClip(u,'Walk',walkW,walkPhase);
   setClip(u,'Idle',(1-walkW)*(1-sit)*(1-lie),t*0.9+u.h);
   setClip(u,'Talk',0,0);
+  const waveWin={dad:[1,7],mom:[4,10],kid1:[7,13],kid2:[10,16],kid3:[13,19]}[u.name];
+  const waveW=(waveWin&&t>waveWin[0]&&t<waveWin[1]&&walkW===0)?0.85:0;
+  setClip(u,'Wave',waveW,t-waveWin[0]);
+  if(waveW>0)setClip(u,'Idle',0.15,t*0.9+u.h);
   u.mixer.update(0);
   // sit/lie rig posing on top of clip (no sit/lie clips exist in this GLB)
   const B=u.bones,R=u.rest;
@@ -640,7 +743,7 @@ function posePerson(p,t,popScale){
 
 /* ===== camera + lighting + transforms, pure function of t ===== */
 const CAMKEYS=[
- [0,[31,13,-36],[0,3.5,-2]],[24,[29,19,-24],[0,2.5,0]],[48,[16,44,-16],[0,0,0]],
+ [0,[36,9,-42],[0,3.5,-2]],[6,[32,11,-36],[0,3.2,-2]],[12,[28,14,-30],[0,2.8,-1]],[20,[25,18,-24],[0,2.5,0]],[30,[21,27,-20],[0,1.8,0]],[40,[18,37,-17],[0,0.8,0]],[48,[16,44,-16],[0,0,0]],
  [72,[13,40,-9],[0,0,0.5]],[95,[21,10,-16],[-1,2.5,-8.4]],[120,[20,9,-13],[-1.5,2.5,-8.2]],
  [141,[20.5,9.5,-8],[-1.5,2.5,-1.2]],[168,[19.5,9,-4],[-1.8,2.5,-1.2]],
  [190,[20.5,9.5,-2],[-1.2,2.5,3.8]],[218,[19.5,9,1],[-1.6,2.5,4.2]],
@@ -671,6 +774,8 @@ const cardKicker=cardEl.querySelector('.kicker');
 const cardTitle=cardEl.querySelector('.title');
 const sublineEl=document.getElementById('subline');
 const conceptEl=document.getElementById('concept');
+const bignumEl=document.getElementById('bignum');
+let lastHook='',lastBig='';
 let curShot=-1;
 const skyDay=new THREE.Color(0xe9e7e2),skyNight=new THREE.Color(0x8fa3b5),skyTmp=new THREE.Color();
 function nightFactor(t){
@@ -692,12 +797,24 @@ function renderAt(rawT){
     const hook=(shot===0||shot===11);
     headlineEl.innerHTML=hook?HEADLINES[shot][0]:'';
     sublineEl.textContent=hook?HEADLINES[shot][1]:'';
+    sublineEl.style.display=hook?'block':'none';
     conceptEl.textContent=HEADLINES[shot][2];
     cardEl.style.display=hook?'none':'block';
     cardKicker.textContent=KICKERS[shot];
     cardKicker.style.color=shot===7?'#d64541':'#0f766e';
     cardTitle.textContent=hook?'':HEADLINES[shot][0];
+    lastHook='';lastBig='\u0001';
   }
+  if(shot===0){
+    const hl=hookLinesAt(rawT);
+    const key=hl.join('|')+(rawT>=5.04?'|q':'');
+    if(key!==lastHook){lastHook=key;
+      headlineEl.innerHTML=hl[0]+(hl[1]?'<br><span class=\'hl\'>'+hl[1]+'</span>':'');
+      sublineEl.style.display=rawT>=5.04?'block':'none';
+    }
+  }
+  const big=bigNumAt(rawT);
+  if(big!==lastBig){lastBig=big;bignumEl.textContent=big;bignumEl.style.display=big?'block':'none';}
   const cue=cueAt(rawT);
   const subEl=document.getElementById('subtitle');
   subEl.textContent=cue||SUBTITLES[shot];
@@ -710,7 +827,7 @@ function renderAt(rawT){
   lampShade.material.emissiveIntensity=nf*1.4;
   M.glass.emissiveIntensity=lerp(0.28,0.85,nf);
   // closure: exterior hook -> slides away for section -> returns for closing
-  const closureIn=t<10?1:t<48?1-seg(t,10,20):t<560?0:seg(t,560,575);
+  const closureIn=t<6?1:t<48?1-seg(t,6,16):t<560?0:seg(t,560,575);
   closure.visible=closureIn>0.02;
   closure.position.x=lerp(9,0,closureIn);
   closureMats.forEach(m=>{m.opacity=closureIn;});
@@ -731,7 +848,7 @@ function renderAt(rawT){
   Object.entries(labels).forEach(([k,sp])=>{
     const target=labelO[k];
     sp.material.opacity=target;sp.visible=target>0&&closureIn<0.5;
-    const pop=shot===0?seg(t,18+Object.keys(labels).indexOf(k)*3,22+Object.keys(labels).indexOf(k)*3):1;
+    const pop=shot===0?seg(t,12+Object.keys(labels).indexOf(k)*2.5,15+Object.keys(labels).indexOf(k)*2.5):1;
     sp.scale.set(5.4*0.62*pop,1.69*0.62*pop,1);
   });
   // dimension lines in plan shot
@@ -793,7 +910,7 @@ function roundRectPath(g,x,y,w,h,r){
   g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
   g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
 }
-function drawOverlay(g,shot){
+function drawOverlay(g,shot,rawT){
   g.textBaseline='alphabetic';
   // badge top-right
   g.font='900 25px Nunito, sans-serif';
@@ -804,19 +921,22 @@ function drawOverlay(g,shot){
   const hook=(shot===0||shot===11);
   if(hook){
     g.textAlign='left';
-    const lines=shot===0?['5 PEOPLE.','300 SQ FT.']:['SMART — OR','TOO SMALL?'];
+    const lines=shot===0?hookLinesAt(rawT):['SMART — OR','TOO SMALL?'];
     g.font='900 104px Nunito, sans-serif';
     g.fillStyle='#17303a';g.fillText(lines[0],56,64+88);
     const w2=g.measureText(lines[1]).width;
     g.fillStyle='#0f766e';roundRectPath(g,48,64+104,w2+36,118,14);g.fill();
     g.fillStyle='#fff';g.fillText(lines[1],66,64+104+88);
     g.font='900 54px Nunito, sans-serif';
+    if(shot===0&&rawT<5.04){/* question not yet spoken */}
+    else{
     const sw3=g.measureText(HEADLINES[shot][1]).width;
     g.fillStyle='rgba(255,255,255,.92)';roundRectPath(g,48,330,sw3+44,76,16);g.fill();
     g.fillStyle='#0f766e';
     g.fillText(HEADLINES[shot][1],70,330+56);
     if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';g.fillStyle='#5b6b72';
       g.fillText(HEADLINES[shot][2],60,412+36);}
+    }
   }else{
     // chapter card top-left
     g.font='900 46px Nunito, sans-serif';
@@ -839,13 +959,22 @@ function drawOverlay(g,shot){
     if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';g.fillStyle='#5b6b72';
       g.fillText(HEADLINES[shot][2],60,412+36);}
   }
+  const big=bigNumAt(rawT);
+  if(big){
+    g.font='900 88px Nunito, sans-serif';g.textAlign='left';
+    const bw2=g.measureText(big).width+68;
+    g.fillStyle='#0f766e';g.shadowColor='rgba(30,40,50,.30)';g.shadowBlur=26;g.shadowOffsetY=8;
+    roundRectPath(g,40,196,bw2,128,24);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.fillStyle='#fff';g.fillText(big,74,196+92);
+  }
 }
 window.__capture=function(t){
   renderAt(t);
   capCtx.setTransform(VW/1920,0,0,VW/1920,0,0);
   capCtx.drawImage(canvas,0,0,1920,1080);
   let shot=0;while(shot<11&&t>=BOUNDS[shot+1])shot++;
-  drawOverlay(capCtx,shot);
+  drawOverlay(capCtx,shot,t);
   let shotD=0;while(shotD<11&&t>=BOUNDS[shotD+1])shotD++;
   const sub=cueAt(t)||SUBTITLES[shotD];
   if(sub){capCtx.font='800 40px Nunito, sans-serif';
@@ -857,7 +986,7 @@ window.__capture=function(t){
   return capCanvas.toDataURL('image/jpeg',0.92);
 };
 
-window.__seek=renderAt;window.__people=people;window.__scene=scene;
+window.__seek=renderAt;window.__people=people;window.__scene=scene;window.__camera=camera;window.__renderer=renderer;
 window.__auditAt=function(t){
   renderAt(t);scene.updateMatrixWorld(true);
   const obs=[];
