@@ -13,8 +13,10 @@ body{background:#e9e7e2}
 #card .title{color:#1c2b33;font-weight:900;font-size:52px;line-height:1.08;margin-top:4px}
 #headline{position:absolute;top:118px;left:48px;width:86%;color:#17303a;font-weight:900;font-size:92px;line-height:1.04;text-shadow:0 3px 0 rgba(255,255,255,.65)}
 #headline .hl{background:#0f766e;color:#fff;padding:2px 18px;border-radius:14px}
-#subline{position:absolute;top:348px;left:52px;width:86%;color:#0f766e;font-weight:900;font-size:48px;line-height:1.12}
-#concept{position:absolute;top:424px;left:52px;color:#5b6b72;font-weight:800;font-size:34px}
+#headline .hlw{background:rgba(255,255,255,.93);padding:2px 18px;border-radius:14px}
+#subline{position:absolute;top:340px;left:52px;width:max-content;background:rgba(255,255,255,.9);padding:6px 14px;border-radius:12px;color:#0f766e;font-weight:900;font-size:44px;line-height:1.12}
+#question{position:absolute;top:402px;left:52px;background:rgba(255,255,255,.94);color:#17303a;font-weight:900;font-size:38px;line-height:1;padding:12px 18px;border-radius:14px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#concept{position:absolute;top:424px;left:52px;width:max-content;background:rgba(255,255,255,.88);padding:5px 12px;border-radius:10px;color:#43565f;font-weight:800;font-size:34px}
 #vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
 </style></head><body>
 <!-- TIMING SEMENTARA: ubah DUR + SHOTS di script dan data-duration di bawah setelah VO Iapetus terkunci -->
@@ -23,7 +25,7 @@ body{background:#e9e7e2}
 <div id="vignette"></div>
 <div id="badge">HOW AMERICAN<br>HOMES WORK</div>
 <div id="card"><div class="kicker"></div><div class="title"></div></div>
-<div id="headline"></div><div id="subline"></div><div id="concept"></div>
+<div id="headline"></div><div id="subline"></div><div id="question"></div><div id="concept"></div>
 </div>
 <script src="assets/gsap.min.js"></script>
 <script type="module">
@@ -48,14 +50,14 @@ function warp(t){
   return SHOTS_DESIGN[8];
 }
 const HEADLINES=[
- ["ONE WALL.<br><span class='hl'>THREE LIVES.</span>","WATCH THIS WALL","Animated concept"],
+ ["<span class='hlw'>ONE WALL.</span><br><span class='hl'>THREE LIVES.</span>","WATCH THIS WALL","Animated concept"],
  ["1. The living room","",""],
  ["2. The home office","",""],
  ["3. Night mode: fold it all","",""],
  ["4. A queen bed appears","",""],
  ["252 sq ft, three lives","","Animated concept"],
  ["But there's a catch","",""],
- ["GENIUS — OR<br><span class='hl'>A FANCY FOLD?</span>","WOULD YOU LIVE HERE?",""],
+ ["<span class='hlw'>GENIUS — OR</span><br><span class='hl'>A FANCY FOLD?</span>","WOULD YOU LIVE HERE?",""],
 ];
 const KICKERS=["","BY DAY","SAME CORNER","THE TRANSFORM","BEDTIME","THE PLAN","THE TRADE-OFF",""];
 
@@ -576,7 +578,7 @@ function posePerson(p,name,t,popScale){
   const wave=(name==='hero')?seg(t,49.5,50.2)*(1-seg(t,52.6,53.3)):0;
   const deskSit=(name==='hero')?seg(t,14.6,15.6)*(1-seg(t,18.2,19.0)):0;   // kerja di meja
   const tidy=(name==='hero')?seg(t,43.2,44.0)*(1-seg(t,46.0,46.8)):0;      // beres-beres trade-off
-  const point=(name==='hero')?seg(t,21.0,21.8)*(1-seg(t,24.6,25.4)):0;     // menunjuk sofa melipat
+  const point=(name==='hero')?Math.max(seg(t,0.15,0.55)*(1-seg(t,3.25,3.9)),seg(t,21.0,21.8)*(1-seg(t,24.6,25.4))):0; // menunjuk dinding hook + sofa melipat
   const reachBed=(name==='hero')?seg(t,26.4,27.2)*(1-seg(t,28.8,29.6)):0;  // meraih panel Murphy turun
   u.arms.forEach((arm,i)=>{
     const ph=phase+(i?0:Math.PI);                                  // lengan berlawanan kaki
@@ -586,7 +588,7 @@ function posePerson(p,name,t,popScale){
     if(deskSit>0){rx=lerp(rx,-0.92,deskSit);elbow=lerp(elbow,-0.55,deskSit);}       // tangan di meja/kerja
     if(tidy>0){const alt=Math.sin(t*3.4+i*Math.PI)*0.22;
       rx=lerp(rx,-0.62+alt,tidy);elbow=lerp(elbow,-0.35,tidy);}                      // meraih/memegang bergantian
-    if(point>0&&i===1){rx=lerp(rx,-1.35,point);elbow=lerp(elbow,-0.08,point);}      // menunjuk transformasi
+    if(point>0&&i===(t<5.8?0:1)){rx=lerp(rx,-1.35,point);elbow=lerp(elbow,-0.08,point);} // menunjuk transformasi (lengan terlihat kamera)
     if(reachBed>0){rx=lerp(rx,-1.5,reachBed);elbow=lerp(elbow,-0.15,reachBed);}     // dua tangan meraih panel
     if(shrug>0){rz+=(i?-1:1)*0.52*shrug;rx=lerp(rx,-0.35,shrug);elbow=lerp(elbow,-2.15,shrug);} // bahu+tangan bingung
     if(lie>0)elbow=lerp(elbow,-0.55,lie);                          // tangan di atas perut/selimut
@@ -610,9 +612,9 @@ function posePerson(p,name,t,popScale){
 
 /* ===== camera ===== */
 const CAMKEYS=[
- [0,   [25,12,-32],[0,4.4,-1]],
- [2.4, [28,19,-23],[0,2.6,0]],
- [5.8, [29,22,-19],[0,2.4,0]],
+ [0,   [21.5,13.5,-13.5],[-2.0,3.1,0.5]],
+ [2.4, [20.5,12.5,-11],[-2.2,2.9,0.8]],
+ [5.8, [19.8,11.8,-8.6],[-2.5,2.5,1.1]],
  [7.6, [20,12,-8],[-2.5,2.2,1.2]],
  [11.4,[19,11.4,-6],[-2.5,2.2,1.2]],
  [13.8,[17.5,10.5,-1.5],[-3.6,2.6,-5.4]],
@@ -647,6 +649,7 @@ const cardEl=document.getElementById('card');
 const cardKicker=cardEl.querySelector('.kicker');
 const cardTitle=cardEl.querySelector('.title');
 const sublineEl=document.getElementById('subline');
+const questionEl=document.getElementById('question');
 const conceptEl=document.getElementById('concept');
 let curShot=-1;
 const skyDay=new THREE.Color(0xe9e7e2),skyNight=new THREE.Color(0x8fa3b5),skyTmp=new THREE.Color();
@@ -686,6 +689,16 @@ function coffeeAway(t){
   if(t<46.4)return 1-seg(t,43.6,45.2);
   return 0;
 }
+/* Hook teaser (shot pembuka saja): sofa melipat + panel Murphy mulai turun
+   dalam 1 dtk pertama, lalu reset mulus ke living room sebelum shot 1. */
+function hookSofaFold(t){
+  if(t>=5.8)return 0;
+  return seg(t,0.08,0.82)*(1-seg(t,2.45,3.55));
+}
+function hookBedDown(t){
+  if(t>=5.8)return 0;
+  return 0.48*seg(t,0.55,1.55)*(1-seg(t,2.05,3.15));
+}
 function renderAt(t){
   t=warp(clamp(t,0,DUR-0.001));
   let shot=0;while(shot<7&&t>=SHOTS_DESIGN[shot+1])shot++;
@@ -697,7 +710,10 @@ function renderAt(t){
     const hook=(shot===0||shot===7);
     headlineEl.innerHTML=hook?HEADLINES[shot][0]:'';
     sublineEl.textContent=hook?HEADLINES[shot][1]:'';
+    questionEl.textContent=shot===0?'WOULD YOU LIVE HERE?':'';
+    questionEl.style.display=shot===0?'block':'none';
     conceptEl.textContent=HEADLINES[shot][2];
+    conceptEl.style.top=shot===0?'478px':'424px';
     cardEl.style.display=hook?'none':'block';
     cardKicker.textContent=KICKERS[shot];
     cardKicker.style.color=shot===6?'#d64541':'#0f766e';
@@ -710,7 +726,7 @@ function renderAt(t){
   lampShade.material.emissiveIntensity=nf*1.4;
   M.glass.emissiveIntensity=lerp(0.28,0.85,nf);
   // closure exterior hook -> section -> closing
-  const closureIn=t<2.0?1:t<5.8?1-seg(t,2.0,3.4):t<48.4?0:seg(t,48.4,50.2);
+  const closureIn=t<48.4?0:seg(t,48.4,50.2); // hook langsung interior sectional; eksterior hanya penutup
   closure.visible=closureIn>0.02;
   closure.position.x=lerp(9,0,closureIn);
   closureMats.forEach(m=>{m.opacity=closureIn;});
@@ -722,42 +738,43 @@ function renderAt(t){
   // transforms
   deskPivot.rotation.z=lerp(Math.PI/2,0,deskDown(t));
   chair.position.x=lerp(-2.2,-2.85,deskDown(t));
-  const sf=sofaFold(t);
+  const sf=Math.max(sofaFold(t),hookSofaFold(t));
   sofa.position.x=lerp(-4.9,-6.05,sf);
   sofa.scale.x=lerp(1,0.26,sf);
   sofa.position.y=lerp(0,0.55,sf);
-  murphyPivot.rotation.z=lerp(Math.PI/2-0.04,0,bedDown(t));
+  murphyPivot.rotation.z=lerp(Math.PI/2-0.04,0,Math.max(bedDown(t),hookBedDown(t)));
   const ca=coffeeAway(t);
   coffee.position.set(lerp(-0.4,-0.35,ca),0,lerp(1.5,-4.9,ca));
   // labels
   const planCycle=shot===5?Math.floor((t-32.4)/2)%3:-1;
   const labelO={
-    living:(shot===0&&t>3.2)||shot===1||planCycle===0?1:0,
-    office:(shot===0&&t>3.8)||shot===2||planCycle===1?1:0,
-    bedroom:(shot===0&&t>4.4)||shot===4||planCycle===2?1:0,
+    living:(shot===0&&t>3.7)||shot===1||planCycle===0?1:0,
+    office:shot===2||planCycle===1?1:0,
+    bedroom:shot===4||planCycle===2?1:0,
     sofa:shot===3?1:0,
-    bed:shot===3||shot===4?1:0,
+    bed:(shot===0&&t>0.65&&t<2.85)||shot===3||shot===4?1:0,
     desk:shot===2||shot===3?1:0,
   };
   Object.entries(labels).forEach(([k,sp],i)=>{
     sp.material.opacity=labelO[k];
     sp.visible=labelO[k]>0&&closureIn<0.5;
-    const pop=shot===0?seg(t,3.2+i*0.55,3.7+i*0.55):1;
+    const pop=1;
     const base={living:0.72,office:0.72,bedroom:0.66,sofa:0.42,bed:0.5,desk:0.42}[k];
     sp.scale.set(6.4*base*pop,1.6*base*pop,1);
   });
   dimGroup.visible=shot===5;
   const dimO=shot===5?seg(u,0.08,0.28)*(1-seg(u,0.88,1)):0;
   [dim14,dim18].forEach(d=>{d.material.opacity=dimO;d.visible=dimO>0.02;});
-  bedArrow.visible=shot===3||shot===4;
-  sofaArrow.visible=shot===3;
+  bedArrow.visible=(shot===0&&t>0.45&&t<2.9)||shot===3||shot===4;
+  sofaArrow.visible=(shot===0&&t<1.25)||shot===3;
+  if(shot===0)sofaArrow.position.x=lerp(-2.2,-3.4,seg(t,0.08,0.82));
   if(shot===3)sofaArrow.position.x=lerp(-2.2,-3.4,seg(u,0.3,0.75));
   // cat: rug by day, window perch at night, back by morning
   const catNight=t<18.2?0:t<38.4?seg(t,19.0,20.6):1-seg(t,42.0,43.6);
   cat.position.set(lerp(1.6,4.9,catNight),lerp(0.02,3.05,catNight),lerp(4.6,8.15,catNight));
   cat.rotation.y=lerp(-0.7,-2.2,catNight);
   // people
-  posePerson(hero,'hero',t,shot===0?seg(t,0.4,0.95):1);
+  posePerson(hero,'hero',t,1);
   posePerson(guest,'guest',t,seg(t,39.6,40.3)*(1-seg(t,46.7,47.3)));
   if(!window.__noRender)renderer.render(scene,camera);
 }
@@ -837,14 +854,26 @@ function drawOverlay(g,shot){
     g.textAlign='left';
     const lines=shot===0?['ONE WALL.','THREE LIVES.']:['GENIUS — OR','A FANCY FOLD?'];
     g.font='900 92px Nunito, sans-serif';
-    g.fillStyle='#17303a';g.fillText(lines[0],48,118+78);
+    const w1=g.measureText(lines[0]).width;
+    g.fillStyle='rgba(255,255,255,.93)';roundRectPath(g,40,118,w1+36,104,14);g.fill();
+    g.fillStyle='#17303a';g.fillText(lines[0],58,118+78);
     const w2=g.measureText(lines[1]).width;
     g.fillStyle='#0f766e';roundRectPath(g,40,118+92,w2+36,104,14);g.fill();
     g.fillStyle='#fff';g.fillText(lines[1],58,118+92+78);
-    g.font='900 48px Nunito, sans-serif';g.fillStyle='#0f766e';
-    g.fillText(HEADLINES[shot][1],52,348+42);
-    if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';g.fillStyle='#5b6b72';
-      g.fillText(HEADLINES[shot][2],52,424+34);}
+    g.font='900 44px Nunito, sans-serif';
+    const sw=g.measureText(HEADLINES[shot][1]).width+28;
+    g.fillStyle='rgba(255,255,255,.9)';roundRectPath(g,52,340,sw,62,12);g.fill();
+    g.fillStyle='#0f766e';g.fillText(HEADLINES[shot][1],66,340+48);
+    if(shot===0){
+      g.font='900 38px Nunito, sans-serif';
+      const qw=g.measureText('WOULD YOU LIVE HERE?').width+36;
+      g.fillStyle='rgba(255,255,255,.94)';roundRectPath(g,52,402,qw,62,14);g.fill();
+      g.fillStyle='#17303a';g.fillText('WOULD YOU LIVE HERE?',70,402+44);
+    }
+    if(HEADLINES[shot][2]){g.font='800 34px Nunito, sans-serif';
+      const cy=shot===0?478:424,cw=g.measureText(HEADLINES[shot][2]).width+24;
+      g.fillStyle='rgba(255,255,255,.88)';roundRectPath(g,52,cy,cw,48,10);g.fill();
+      g.fillStyle='#43565f';g.fillText(HEADLINES[shot][2],64,cy+36);}
   }else{
     g.font='900 52px Nunito, sans-serif';
     const title=HEADLINES[shot][0];
