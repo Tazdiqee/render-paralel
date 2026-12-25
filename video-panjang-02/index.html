@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-Black.woff2') format('woff2');font-weight:900}
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-ExtraBold.woff2') format('woff2');font-weight:800}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e9e7e2}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:'Nunito',sans-serif;background:#e9e7e2}
+#stage{position:absolute;inset:0;width:1920px;height:1080px}
+#badge{position:absolute;top:34px;right:40px;background:#0f766e;color:#fff;font-weight:900;font-size:25px;letter-spacing:1.5px;padding:12px 20px;border-radius:16px;text-align:center;line-height:1.15;box-shadow:0 4px 14px rgba(30,40,50,.25)}
+#card{position:absolute;top:34px;left:40px;max-width:820px;background:rgba(255,255,255,.96);border-radius:22px;padding:20px 28px 22px;box-shadow:0 6px 22px rgba(30,40,50,.22)}
+#card .kicker{color:#0f766e;font-weight:900;font-size:26px;letter-spacing:2.5px}
+#card .title{color:#1c2b33;font-weight:900;font-size:46px;line-height:1.08;margin-top:4px}
+#headline{position:absolute;top:56px;left:56px;width:76%;color:#17303a;font-weight:900;font-size:98px;line-height:1.05;text-shadow:0 3px 0 rgba(255,255,255,.85),0 0 22px rgba(255,255,255,.75)}
+#headline .hl{background:#0f766e;color:#fff;padding:2px 18px;border-radius:14px}
+#subline{position:absolute;top:322px;left:48px;color:#0f766e;font-weight:900;font-size:50px;line-height:1.12;background:rgba(255,255,255,.92);padding:8px 22px;border-radius:16px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#concept{position:absolute;top:404px;left:60px;color:#40545e;font-weight:900;font-size:36px;background:rgba(255,255,255,.88);padding:6px 18px;border-radius:14px}
+#subtitle{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:1240px;background:rgba(15,35,45,.88);color:#fff;font-weight:800;font-size:40px;line-height:1.2;padding:16px 34px;border-radius:999px;text-align:center;white-space:nowrap}
+#bignum{position:absolute;top:210px;left:40px;background:#0f766e;color:#fff;font-weight:900;font-size:80px;line-height:1;padding:20px 32px;border-radius:24px;box-shadow:0 8px 26px rgba(30,40,50,.30);display:none;letter-spacing:.5px}
+#example{position:absolute;left:40px;bottom:44px;background:rgba(255,255,255,.94);color:#8a4b12;font-weight:900;font-size:27px;padding:10px 18px;border-radius:999px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#source{position:absolute;right:40px;top:126px;background:rgba(255,255,255,.90);color:#40545e;font-weight:800;font-size:23px;padding:9px 16px;border-radius:999px;white-space:nowrap}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="543" data-width="1920" data-height="1080" data-fps="30">
+<canvas id="stage" width="1920" height="1080"></canvas>
+<div id="vignette"></div>
+<div id="badge">HOW AMERICAN<br>HOMES WORK</div>
+<div id="card"><div class="kicker"></div><div class="title"></div></div>
+<div id="headline"></div><div id="bignum"></div><div id="subline"></div><div id="concept"></div>
+<div id="example">Animated example — not a listing</div><div id="source"></div>
+<div id="subtitle"></div>
+</div>
+<script src="./assets/gsap.min.js"></script>
+<script type="module">
+import * as THREE from './assets/three.module.js';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import * as SkeletonUtils from './assets/SkeletonUtils.js';
+
+/* ===== deterministic helpers (kit video pertama) ===== */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+const seg=(t,a,b)=>smooth((t-a)/(b-a));
+let seed=987654; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+
+/* ===== timing: estimasi act dari storyboard (total 543 dtk = 9:03).
+   VO asli menyusul: parent cukup mengganti BOUNDS per act (warp seperti video 1),
+   DESIGN tetap. Subtitle + count-up dihitung dari proporsi BOUNDS, ikut ter-warp. */
+const DUR=692.99;
+const BOUNDS=[0,48.71,93.41,161.12,223.58,290.82,352.73,418.85,476.08,536.21,590.36,642.54,692.99];
+const DESIGN=[0,43,88,139,183,231,280,328,370,413,458,503,543];
+function actOfRaw(t){let i=0;while(i<11&&t>=BOUNDS[i+1])i++;return i;}
+function warp(t){
+  t=clamp(t,0,DUR-0.001);const i=actOfRaw(t);
+  return DESIGN[i]+(t-BOUNDS[i])/(BOUNDS[i+1]-BOUNDS[i])*(DESIGN[i+1]-DESIGN[i]);
+}
+function unwarp(d){ // design time -> raw time (untuk count-up/subtitle)
+  let i=0;while(i<11&&d>=DESIGN[i+1])i++;
+  return BOUNDS[i]+(d-DESIGN[i])/(DESIGN[i+1]-DESIGN[i])*(BOUNDS[i+1]-BOUNDS[i]);
+}
+
+/* ===== data terkunci (data-sumber.md) ===== */
+const STATES=[
+ {code:'WV',name:'WEST VIRGINIA',typical:175268,psf:146,sqft:2055,taxPct:0.51,tax:1530,ins:1596,hoa:52, w:46,  roof:0xa8503c,wall:0xf3e7d3,accent:0x2e6f73,kind:'house'},
+ {code:'MS',name:'MISSISSIPPI',  typical:192464,psf:151,sqft:1987,taxPct:0.65,tax:1950,ins:3348,hoa:57, w:45,  roof:0x7a5c3e,wall:0xf6e8cf,accent:0xe76f51,kind:'house'},
+ {code:'TX',name:'TEXAS',        typical:291892,psf:178,sqft:1685,taxPct:1.32,tax:3960,ins:4308,hoa:81, w:42,  roof:0x9c6644,wall:0xf1dfC4,accent:0x3d6e9e,kind:'house'},
+ {code:'CA',name:'CALIFORNIA',   typical:755512,psf:447,sqft:671, taxPct:0.72,tax:2160,ins:2064,hoa:272,w:26,  roof:0x5b7a8c,wall:0xe8eef0,accent:0x2a9d8f,kind:'condo'},
+ {code:'HI',name:'HAWAII',       typical:828967,psf:713,sqft:421, taxPct:0.26,tax:780, ins:1452,hoa:440,w:20.5,roof:0x2a9d8f,wall:0xfdf3e0,accent:0xe63946,kind:'condo'},
+];
+STATES.forEach(s=>{s.d=s.sqft/s.w; s.total=s.tax+s.ins; s.totalHoa=s.total+s.hoa*12;});
+const FRONT_Z=20;
+{let x=-101.75; for(const s of STATES){s.cx=x+s.w/2; s.x0=x; s.x1=x+s.w; s.zB=FRONT_Z-s.d; s.cz=(FRONT_Z+s.zB)/2; x+=s.w+6;}}
+
+/* ===== naskah VO per act (exact dari vo-per-act.md) -> subtitle pil per frasa ===== */
+const ACT_TEXTS=["Same three hundred thousand dollars. Five American states. In one, it buys a family house. In another, it buys a room with a kitchen corner. How? That is the question of this video. We are taking one fixed budget, three hundred thousand dollars, and spending it in five states, from the most space it can buy to the least. These are animated examples built from dated housing data, not real listings, and not financial advice. By the end, you will see all five homes side by side, at honest scale, plus the tax, insurance, and HOA bills that follow you after the purchase. The smallest home is saved for last, and it is smaller than you think. Watch the floor plans shrink, state by state, and decide where you would stop.", "First, the rules, so the comparison stays honest. For each state we use Zillow's Home Value Index for November 2026. That is the typical value of a middle-of-the-market home, including homes that are not for sale. It is not a sale price. Then we use Realtor.com's median asking price per square foot, also November 2026. Divide three hundred thousand dollars by that number, and you get an example of how much space the budget covers. It is simple math, not a promise about any one house. Location inside a state can change everything. A coastal city and a small inland town are different markets. Keep that in mind as the homes shrink. We will also show the same mixed family in each example, so you can judge the space with people in it, not only with numbers.", "State one: West Virginia, where three hundred thousand dollars goes furthest. Zillow put the typical home value at $175,268 in November 2026, the lowest of any state. Our budget is about one point seven times that typical value. At a median asking price of $146 per square foot, the example math gives about 2,055 square feet. Picture a full family house: three or four bedrooms, a real kitchen, a living room, and a yard. Nobody is folding a bed into a wall here. There is room for guests, room for storage, and a door that closes between parents and kids. The carrying costs are gentle, too. The effective property tax rate was 0.51 percent in Census data for 2025, about $1,530 a year on a $300,000 home in our example. Average insurance for $300,000 of dwelling coverage was $1,596 a year. The trade-off is location: mountain towns, longer drives, and fewer big-city job markets nearby.", "State two: Mississippi. The typical home value was $192,464 in November 2026, still far below our budget. At $151 per square foot, three hundred thousand dollars covers about 1,987 square feet in the example. Again, that is a whole family house, not a compromise unit. So why is Mississippi not simply West Virginia with warmer weather? Look at insurance. Average homeowners insurance for $300,000 of dwelling coverage was $3,348 a year, more than double the West Virginia average. Property tax sits in between: an effective 0.65 percent, about $1,950 a year on our example home. The trade-off is heat, humidity, and storm risk priced into that insurance bill. The house is big. Keeping it insured is the quiet second price. Two states can offer almost the same floor plan and still produce very different monthly budgets.", "State three: Texas, the middle case. The typical home value was $291,892 in November 2026, almost exactly our budget. At $178 per square foot, the example gives about 1,685 square feet. That can still be a three-bedroom family home, especially outside the priciest neighborhoods. But Texas changes the story after purchase day. Its effective property tax rate was 1.32 percent in the 2025 Census data, the highest of our five states. On a $300,000 home, that example tax is $3,960 a year. Average insurance was also the highest here: $4,308 a year for $300,000 of dwelling coverage. Add those two example bills together and Texas costs about $8,268 a year before any mortgage payment. The house fits the budget. The yearly bills are the twist. That is why two buyers with the same purchase price can feel very different levels of pressure every single month.", "State four: California, where the budget breaks. The typical home value was $755,512 in November 2026, about two and a half times our three hundred thousand dollars. At a median asking price of $447 per square foot, the example space falls to about 671 square feet. That is condo territory: perhaps one bedroom, one bathroom, a compact kitchen, and a living area that must do several jobs. In expensive coastal metros it may buy even less, or nothing at all. Cheaper inland areas are where this budget has its best chance. Property tax looks moderate: an effective 0.72 percent, about $2,160 a year on the example. Insurance averaged $2,064. But if the home is a condo, add the state median HOA or condo fee: $272 a month in 2025 Census data, for owners who pay one. That fee can cover shared building costs, but it never disappears after move-in day.", "State five: Hawaii, the extreme. The typical home value was $828,967 in November 2026, the highest in the country. At $713 per square foot, the highest median asking price of any state, three hundred thousand dollars covers about 421 square feet in our example. That is a studio, or a very small one-bedroom condo. A bed, a small kitchen, one bathroom, and careful storage. The ocean may be nearby, but the living room is mostly the island itself. Here is the surprise. Hawaii's effective property tax rate was only 0.26 percent, about $780 a year on the example, and average insurance was $1,452. Then the condo fee arrives: a state median of $440 a month for owners who pay one. Small home, small tax, very large monthly fee. It is the clearest warning in this video: the cheapest-looking bill can hide behind the smallest front door.", "Now put all five examples on one street, drawn at the same scale. West Virginia: about 2,055 square feet. Mississippi: 1,987. Texas: 1,685. California: 671. Hawaii: 421. The Hawaii example fits inside the West Virginia example almost five times over. Same budget, same country, completely different daily life. In the first three states, a family can spread out. In the last two, every piece of furniture has to earn its place, exactly like the tiny home in our previous video. Remember, these are example calculations from state medians, not five houses for sale. But the scale gap is real, and it is why a national average home price tells you almost nothing about your own street. Your state, your city, and even your neighborhood can rewrite the answer completely.", "The purchase price is only the first bill. Using our example tax, plus average insurance, the yearly carrying cost before a mortgage is about $3,126 in West Virginia, $5,298 in Mississippi, and $8,268 in Texas. California comes to about $4,224, and Hawaii only $2,232, until HOA or condo fees enter. Add the state median fee for owners who pay one, and California rises to about $7,488 a year, Hawaii to about $7,512. Suddenly the smallest homes carry bills close to Texas. That is the hidden lesson. A cheap purchase can carry expensive insurance. A tiny condo can carry a huge monthly fee. Smart buyers compare the yearly total, not only the price tag. A home that looks affordable on listing day can become the expensive option by the second year.", "Numbers also hide trade-offs no spreadsheet can settle. West Virginia's space may come with distance from work, hospitals, or family. Mississippi and Texas bring heat, and insurance markets that price storm risk. California and Hawaii offer coast, climate, and job centers that many buyers value, at a space cost our examples make painfully clear. Inside every state, the map matters. Three hundred thousand dollars near a major metro is a different offer from the same money in a small town an hour away. Condition matters, too. A larger older home may need a roof, wiring, or plumbing work that a smaller condo's fee partly covers. So do not ask only, how many square feet? Ask, square feet where, in what condition, and with what yearly bills? Those three questions protect you from falling in love with square footage alone.", "So, what does three hundred thousand dollars actually buy in America? In West Virginia and Mississippi, by our November 2026 example math, it buys a full family house with room to spare. In Texas, it buys a real family home near the typical value, with the heaviest tax and insurance bills of the five. In California, it buys a small condo example of about 671 square feet, if you shop in the right places. In Hawaii, about 421 square feet, plus a median condo fee that can rival a car payment. None of these is automatically the smart choice. Space, weather, work, family, and yearly bills pull in different directions. The budget is the same. The life inside it is not. That is the real American housing story: one price, many completely different versions of home.", "One last honest note. The home values are Zillow index estimates for November 2026. The square footage is example math from Realtor.com asking prices. Tax and HOA figures come from Census data for 2025, and insurance averages were updated in December 2026. Markets move, and this is education, not financial advice. Now tell us in the comments, with a real choice. Would you take about 2,055 square feet in West Virginia, 1,685 in Texas with its higher yearly bills, or 421 square feet in Hawaii near the ocean? Pick one, and tell us why. Space, location, or low yearly bills: which one wins for your family? We read the comments, and the most interesting answers usually explain the trade-off, not only the state."];
+const CUES=[[0.3, 2.64, "Same three hundred thousand dollars."], [2.64, 3.95, "Five American states."], [4.42, 6.51, "In one, it buys a family house."], [6.74, 9.95, "In another, it buys a room with a kitchen corner."], [10.52, 11.07, "How?"], [11.6, 13.47, "That is the question of this video."], [13.92, 17.62, "We are taking one fixed budget, three hundred thousand dollars,"], [17.62, 19.57, "and spending it in five states,"], [19.66, 22.39, "from the most space it can buy to the least."], [22.86, 26.51, "These are animated examples built from dated housing data,"], [26.64, 29.07, "not real listings, and not financial advice."], [29.72, 32.62, "By the end, you will see all five homes side by side,"], [32.62, 36.09, "at honest scale, plus the tax, insurance,"], [36.12, 38.93, "and HOA bills that follow you after the purchase."], [39.58, 41.33, "The smallest home is saved for last,"], [41.38, 42.99, "and it is smaller than you think."], [43.62, 46.29, "Watch the floor plans shrink, state by state,"], [46.52, 48.15, "and decide where you would stop."], [48.71, 51.64, "First, the rules, so the comparison stays honest."], [52.07, 56.32, "For each state we use Zillow's Home Value Index for November 2026."], [56.69, 59.37, "That is the typical value of a middle-of-the-market home,"], [59.37, 61.38, "including homes that are not for sale."], [61.55, 62.86, "It is not a sale price."], [63.33, 67.04, "Then we use Realtor.com's median asking price per square foot,"], [67.15, 69.06, "also November 2026."], [69.45, 71.65, "Divide three hundred thousand dollars by that number,"], [71.65, 74.7, "and you get an example of how much space the budget covers."], [74.91, 77.66, "It is simple math, not a promise about any one house."], [78.05, 80.56, "Location inside a state can change everything."], [80.75, 84.06, "A coastal city and a small inland town are different markets."], [84.21, 85.9, "Keep that in mind as the homes shrink."], [86.33, 89.03, "We will also show the same mixed family in each example,"], [89.03, 91.63, "so you can judge the space with people in it,"], [91.63, 92.8, "not only with numbers."], [93.41, 95.36, "State one: West Virginia,"], [95.41, 98.12, "where three hundred thousand dollars goes furthest."], [98.63, 105.68, "Zillow put the typical home value at $175,268 in November 2026,"], [105.85, 107.14, "the lowest of any state."], [107.59, 111.32, "Our budget is about one point seven times that typical value."], [111.83, 115.66, "At a median asking price of $146 per square foot,"], [115.75, 119.5, "the example math gives about 2,055 square feet."], [119.89, 123.04, "Picture a full family house: three or four bedrooms,"], [123.23, 126.06, "a real kitchen, a living room, and a yard."], [126.33, 128.7, "Nobody is folding a bed into a wall here."], [128.97, 131.33, "There is room for guests, room for storage,"], [131.33, 133.86, "and a door that closes between parents and kids."], [134.49, 136.38, "The carrying costs are gentle, too."], [136.73, 140.85, "The effective property tax rate was 0.51 percent in Census data"], [140.85, 147.28, "for 2025, about $1,530 a year on a $300,000 home in our example."], [147.83, 153.94, "Average insurance for $300,000 of dwelling coverage was $1,596 a year."], [154.31, 158.0, "The trade-off is location: mountain towns, longer drives,"], [158.25, 160.42, "and fewer big-city job markets nearby."], [161.12, 162.71, "State two: Mississippi."], [163.52, 169.77, "The typical home value was $192,464 in November 2026,"], [170.04, 171.41, "still far below our budget."], [171.94, 174.63, "At $151 per square foot,"], [174.66, 179.95, "three hundred thousand dollars covers about 1,987 square feet in the example."], [180.06, 183.71, "Again, that is a whole family house, not a compromise unit."], [184.28, 188.13, "So why is Mississippi not simply West Virginia with warmer weather?"], [188.52, 189.77, "Look at insurance."], [190.28, 194.04, "Average homeowners insurance for $300,000 of dwelling coverage"], [194.04, 199.53, "was $3,348 a year, more than double the West Virginia average."], [199.86, 203.73, "Property tax sits in between: an effective 0.65 percent,"], [203.82, 207.49, "about $1,950 a year on our example home."], [208.02, 210.07, "The trade-off is heat, humidity,"], [210.12, 213.11, "and storm risk priced into that insurance bill."], [213.3, 214.27, "The house is big."], [214.3, 217.11, "Keeping it insured is the quiet second price."], [217.62, 220.52, "Two states can offer almost the same floor plan and still"], [220.52, 222.79, "produce very different monthly budgets."], [223.58, 226.67, "State three: Texas, the middle case."], [227.64, 233.78, "The typical home value was $291,892 in November 2026,"], [233.78, 235.81, "almost exactly our budget."], [236.24, 238.51, "At $178 per square foot,"], [238.7, 242.57, "the example gives about 1,685 square feet."], [242.74, 244.66, "That can still be a three-bedroom family home,"], [244.66, 246.91, "especially outside the priciest neighborhoods."], [247.4, 250.61, "But Texas changes the story after purchase day."], [250.84, 255.18, "Its effective property tax rate was 1.32 percent in the 2025"], [255.18, 258.03, "Census data, the highest of our five states."], [258.56, 264.15, "On a $300,000 home, that example tax is $3,960 a year."], [264.68, 269.71, "Average insurance was also the highest here: $4,308 a year for"], [270.06, 271.85, "$300,000 of dwelling coverage."], [272.22, 275.75, "Add those two example bills together and Texas costs about"], [276.54, 280.35, "$8,268 a year before any mortgage payment."], [280.74, 282.01, "The house fits the budget."], [282.26, 284.01, "The yearly bills are the twist."], [284.56, 287.44, "That is why two buyers with the same purchase price can feel"], [287.44, 290.33, "very different levels of pressure every single month."], [290.9, 294.33, "State four: California, where the budget breaks."], [295.0, 300.97, "The typical home value was $755,512 in November 2026,"], [301.14, 304.16, "about two and a half times our three hundred thousand dollars."], [304.16, 308.39, "At a median asking price of $447 per square foot,"], [308.46, 312.03, "the example space falls to about 671 square feet."], [312.24, 315.69, "That is condo territory: perhaps one bedroom, one bathroom,"], [315.88, 319.19, "a compact kitchen, and a living area that must do several jobs."], [319.56, 322.34, "In expensive coastal metros it may buy even less,"], [322.34, 323.67, "or nothing at all."], [324.3, 327.71, "Cheaper inland areas are where this budget has its best chance."], [328.16, 331.76, "Property tax looks moderate: an effective 0.72 percent,"], [331.84, 335.31, "about $2,160 a year on the example."], [335.76, 338.08, "Insurance averaged $2,064."], [338.48, 340.0, "But if the home is a condo,"], [340.0, 345.26, "add the state median HOA or condo fee: $272 a month in 2025"], [345.26, 347.53, "Census data, for owners who pay one."], [347.94, 350.22, "That fee can cover shared building costs,"], [350.22, 352.27, "but it never disappears after move-in day."], [352.73, 355.5, "State five: Hawaii, the extreme."], [356.07, 361.6, "The typical home value was $828,967 in November 2026,"], [362.35, 363.6, "the highest in the country."], [364.05, 366.8, "At $713 per square foot,"], [366.91, 369.44, "the highest median asking price of any state,"], [369.57, 374.66, "three hundred thousand dollars covers about 421 square feet in our example."], [375.01, 378.62, "That is a studio, or a very small one-bedroom condo."], [378.69, 383.02, "A bed, a small kitchen, one bathroom, and careful storage."], [383.57, 384.88, "The ocean may be nearby,"], [385.11, 387.86, "but the living room is mostly the island itself."], [388.1, 389.9, "Here is the surprise."], [390.39, 394.06, "Hawaii's effective property tax rate was only 0.26 percent,"], [394.09, 396.88, "about $780 a year on the example,"], [397.17, 400.36, "and average insurance was $1,452."], [401.17, 406.37, "Then the condo fee arrives: a state median of $440 a month for"], [406.37, 407.62, "owners who pay one."], [408.04, 411.56, "Small home, small tax, very large monthly fee."], [412.09, 415.45, "It is the clearest warning in this video: the cheapest-looking"], [415.45, 418.28, "bill can hide behind the smallest front door."], [418.85, 421.49, "Now put all five examples on one street,"], [421.49, 423.14, "drawn at the same scale."], [423.59, 426.94, "West Virginia: about 2,055 square feet."], [427.17, 429.4, "Mississippi: 1,987."], [430.25, 432.35, "Texas: 1,685."], [433.23, 435.68, "California: 671."], [436.03, 438.26, "Hawaii: 421."], [438.87, 444.42, "The Hawaii example fits inside the West Virginia example almost five times over."], [444.75, 448.7, "Same budget, same country, completely different daily life."], [449.01, 451.8, "In the first three states, a family can spread out."], [451.87, 455.32, "In the last two, every piece of furniture has to earn its place,"], [455.55, 458.38, "exactly like the tiny home in our previous video."], [458.81, 462.46, "Remember, these are example calculations from state medians,"], [462.47, 464.2, "not five houses for sale."], [464.37, 466.11, "But the scale gap is real,"], [466.11, 469.03, "and it is why a national average home price tells you almost"], [469.03, 470.56, "nothing about your own street."], [470.77, 472.19, "Your state, your city,"], [472.19, 475.14, "and even your neighborhood can rewrite the answer completely."], [476.08, 478.45, "The purchase price is only the first bill."], [478.98, 481.89, "Using our example tax, plus average insurance,"], [482.14, 487.16, "the yearly carrying cost before a mortgage is about $3,126 in"], [487.16, 494.05, "West Virginia, $5,298 in Mississippi, and $8,268 in Texas."], [494.56, 500.44, "California comes to about $4,224, and Hawaii only $2,232,"], [500.88, 504.05, "until HOA or condo fees enter."], [504.25, 506.86, "Add the state median fee for owners who pay one,"], [506.86, 511.27, "and California rises to about $7,488 a year,"], [511.3, 513.87, "Hawaii to about $7,512."], [514.52, 517.99, "Suddenly the smallest homes carry bills close to Texas."], [518.52, 520.05, "That is the hidden lesson."], [520.4, 522.81, "A cheap purchase can carry expensive insurance."], [523.06, 525.93, "A tiny condo can carry a huge monthly fee."], [526.34, 530.21, "Smart buyers compare the yearly total, not only the price tag."], [530.56, 533.36, "A home that looks affordable on listing day can become the"], [533.36, 535.43, "expensive option by the second year."], [536.21, 539.66, "Numbers also hide trade-offs no spreadsheet can settle."], [540.03, 543.26, "West Virginia's space may come with distance from work,"], [543.35, 544.72, "hospitals, or family."], [545.27, 546.99, "Mississippi and Texas bring heat,"], [546.99, 549.78, "and insurance markets that price storm risk."], [550.23, 553.35, "California and Hawaii offer coast, climate,"], [553.35, 555.5, "and job centers that many buyers value,"], [555.79, 559.1, "at a space cost our examples make painfully clear."], [559.63, 562.16, "Inside every state, the map matters."], [562.26, 565.59, "Three hundred thousand dollars near a major metro is a different"], [565.59, 569.1, "offer from the same money in a small town an hour away."], [569.57, 571.0, "Condition matters, too."], [571.23, 574.0, "A larger older home may need a roof, wiring,"], [574.15, 577.32, "or plumbing work that a smaller condo's fee partly covers."], [577.95, 580.52, "So do not ask only, how many square feet?"], [580.73, 583.25, "Ask, square feet where, in what condition,"], [583.25, 585.38, "and with what yearly bills?"], [585.83, 588.45, "Those three questions protect you from falling in love with"], [588.45, 589.78, "square footage alone."], [590.36, 594.59, "So, what does three hundred thousand dollars actually buy in America?"], [595.06, 596.89, "In West Virginia and Mississippi,"], [596.92, 599.97, "by our November 2026 example math,"], [600.14, 602.55, "it buys a full family house with room to spare."], [602.94, 606.95, "In Texas, it buys a real family home near the typical value,"], [607.0, 609.79, "with the heaviest tax and insurance bills of the five."], [610.12, 615.3, "In California, it buys a small condo example of about 671 square"], [615.3, 617.47, "feet, if you shop in the right places."], [617.7, 620.82, "In Hawaii, about 421 square feet,"], [620.82, 624.33, "plus a median condo fee that can rival a car payment."], [624.7, 627.41, "None of these is automatically the smart choice."], [627.64, 629.48, "Space, weather, work, family,"], [629.48, 632.11, "and yearly bills pull in different directions."], [632.48, 633.59, "The budget is the same."], [633.86, 635.51, "The life inside it is not."], [635.88, 639.21, "That is the real American housing story: one price,"], [639.44, 641.97, "many completely different versions of home."], [642.54, 643.95, "One last honest note."], [644.24, 647.91, "The home values are Zillow index estimates for November 2026."], [648.2, 652.33, "The square footage is example math from Realtor.com asking prices."], [652.56, 655.93, "Tax and HOA figures come from Census data for 2025,"], [656.22, 659.77, "and insurance averages were updated in December 2026."], [659.98, 663.53, "Markets move, and this is education, not financial advice."], [663.98, 666.9, "Now tell us in the comments, with a real choice."], [666.9, 671.33, "Would you take about 2,055 square feet in West Virginia,"], [672.03, 675.57, "1,685 in Texas with its higher yearly bills,"], [675.86, 679.19, "or 421 square feet in Hawaii near the ocean?"], [679.54, 680.97, "Pick one, and tell us why."], [681.28, 685.99, "Space, location, or low yearly bills: which one wins for your family?"], [686.32, 687.06, "We read the comments,"], [687.06, 690.28, "and the most interesting answers usually explain the trade-off,"], [690.28, 691.39, "not only the state."]];
+function cueAt(rawT){for(const c of CUES)if(rawT>=c[0]&&rawT<c[1])return c[2];return '';}
+
+/* ===== count-up angka, selaras cue naskah (waktu desain; ikut warp BOUNDS) =====
+   [startDesign, countDur, holdEnd, template, from, to, from2, to2] {n}/{m} bulat, {p} persen 2 desimal */
+const NUMBERS=[
+ // Act 2 rules
+ [58.5,2.2,63.5,"$300,000 ÷ $/SQ FT",0,0],
+ [63.5,2.0,68.0,"= EXAMPLE SQ FT",0,0],
+ // WV
+ [92.0,2.0,96.5,"${n} TYPICAL VALUE",0,175268],
+ [100.8,1.6,103.4,"${n} / SQ FT",0,146],
+ [103.6,1.9,107.5,"≈ {n} SQ FT",0,2055],
+ [123.2,1.8,126.2,"TAX {p}% ≈ ${m}/YR",0,0,0,1530,0.51],
+ [131.6,1.9,135.5,"INSURANCE ${n}/YR",0,1596],
+ [135.6,1.4,138.6,"HOA ${n}/MO (MEDIAN)",0,52],
+ // MS
+ [140.2,1.8,144.2,"${n} TYPICAL VALUE",0,192464],
+ [143.6,1.4,146.0,"${n} / SQ FT",0,151],
+ [146.4,1.9,150.5,"≈ {n} SQ FT",0,1987],
+ [159.2,1.9,163.5,"INSURANCE ${n}/YR",0,3348],
+ [164.8,1.8,168.8,"TAX {p}% ≈ ${m}/YR",0,0,0,1950,0.65],
+ [168.9,1.4,171.5,"HOA ${n}/MO (MEDIAN)",0,57],
+ // TX
+ [184.8,1.9,188.6,"${n} TYPICAL VALUE",0,291892],
+ [188.2,1.5,190.6,"${n} / SQ FT",0,178],
+ [190.6,1.9,194.8,"≈ {n} SQ FT",0,1685],
+ [200.6,1.8,204.2,"TAX {p}% — HIGHEST OF 5",0,0,0,0,1.32],
+ [207.6,1.8,211.0,"TAX ≈ ${n}/YR",0,3960],
+ [210.8,1.9,214.8,"INSURANCE ${n}/YR",0,4308],
+ [216.6,2.0,220.5,"TAX + INSURANCE ≈ ${n}/YR",0,8268],
+ [220.6,1.4,223.0,"HOA ${n}/MO (MEDIAN)",0,81],
+ // CA
+ [233.2,1.9,237.2,"${n} TYPICAL VALUE",0,755512],
+ [240.2,1.6,242.8,"${n} / SQ FT",0,447],
+ [243.2,1.9,247.5,"≈ {n} SQ FT",0,671],
+ [261.0,1.8,264.4,"TAX {p}% ≈ ${m}/YR",0,0,0,2160,0.72],
+ [264.6,1.8,267.8,"INSURANCE ${n}/YR",0,2064],
+ [269.8,1.9,274.0,"HOA ${n}/MO (MEDIAN)",0,272],
+ // HI
+ [281.6,1.9,285.6,"${n} — HIGHEST IN THE U.S.",0,828967],
+ [285.0,1.6,287.8,"${n} / SQ FT",0,713],
+ [290.6,1.9,295.0,"≈ {n} SQ FT",0,421],
+ [307.6,1.8,311.0,"TAX {p}% ≈ ${m}/YR",0,0,0,780,0.26],
+ [311.8,1.8,315.0,"INSURANCE ${n}/YR",0,1452],
+ [315.0,1.9,319.5,"CONDO FEE ${n}/MO",0,440],
+ // Act 8 side-by-side sqft berurutan
+ [331.6,1.5,333.2,"WV ≈ {n} SQ FT",0,2055],
+ [333.3,1.3,334.7,"MS ≈ {n} SQ FT",0,1987],
+ [334.8,1.2,336.1,"TX ≈ {n} SQ FT",0,1685],
+ [336.2,1.1,337.4,"CA ≈ {n} SQ FT",0,671],
+ [337.5,1.1,339.5,"HI ≈ {n} SQ FT",0,421],
+ [340.0,2.0,344.5,"HI FITS INSIDE WV ≈ {n}×",0,5],
+ // Act 9 totals
+ [376.2,1.8,378.2,"WV ≈ ${n}/YR",0,3126],
+ [378.3,1.6,380.0,"MS ≈ ${n}/YR",0,5298],
+ [380.1,1.6,382.2,"TX ≈ ${n}/YR",0,8268],
+ [382.3,1.6,384.0,"CA ≈ ${n}/YR",0,4224],
+ [384.1,1.6,386.5,"HI ≈ ${n}/YR",0,2232],
+ [389.8,1.9,392.2,"CA + HOA ≈ ${n}/YR",0,7488],
+ [392.3,1.9,395.5,"HI + HOA ≈ ${n}/YR",0,7512],
+ // Act 11/12 recap choices
+ [477.6,1.8,480.5,"CA ≈ {n} SQ FT",0,671],
+ [482.0,1.8,485.0,"HI ≈ {n} SQ FT",0,421],
+ [522.6,1.7,524.6,"WV ≈ {n} SQ FT",0,2055],
+ [524.7,1.6,526.6,"TX ≈ {n} SQ FT + BILLS",0,1685],
+ [527.6,1.7,530.5,"HI ≈ {n} SQ FT + OCEAN",0,421],
+];
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
+function countVal(t,a,b,from,to){
+  if(t>=b)return to;
+  const u=clamp((t-a)/(b-a),0,1),e=1-Math.pow(1-u,3);
+  return from+(to-from)*e;
+}
+function bigNumAt(rawT){
+  const t=warp(rawT);
+  for(const w of NUMBERS){
+    if(t>=w[0]&&t<w[2]){
+      let txt=w[3].replace('{n}',fmtN(countVal(t,w[0],w[0]+w[1],w[4],w[5])));
+      if(w.length>6)txt=txt.replace('{m}',fmtN(countVal(t,w[0],w[0]+w[1],w[6],w[7])));
+      if(w.length>8)txt=txt.replace('{p}',countVal(t,w[0],w[0]+w[1],0,w[8]).toFixed(2));
+      return txt;
+    }
+  }
+  return '';
+}
+/* concept line: example math + sumber saat angka muncul */
+function conceptAt(rawT){
+  const t=warp(rawT),ai=actOfRaw(rawT);
+  const st=ai>=2&&ai<=6?STATES[ai-2]:null;
+  if(st){
+    if(t>=NUMBERS.find(n=>n[3].includes('SQ FT')&&n[5]===st.sqft&&n[0]>80&&n[0]<330)[0]-0.2&&
+       t<NUMBERS.find(n=>n[3].includes('SQ FT')&&n[5]===st.sqft&&n[0]>80&&n[0]<330)[0]+5)
+      return `Example math: $300,000 ÷ $${st.psf}/sq ft`;
+  }
+  return '';
+}
+function sourceAt(rawT){
+  const t=warp(rawT);
+  if(t>=503)return 'ZHVI + Realtor.com Nov 2026 · Census 2025 · Insurify Dec 2026';
+  if(t>=370&&t<413)return 'Example tax · Insurify Dec 2026 · Census HOA 2025';
+  const ai=actOfRaw(rawT);
+  if(ai===1)return t<63?'Zillow ZHVI — Nov 2026':'Realtor.com asking $/sq ft — Nov 2026';
+  if(ai>=2&&ai<=6){
+    const st=STATES[ai-2];
+    // sumber mengikuti jenis angka yang sedang tampil
+    const local=t-DESIGN[ai];
+    if(local<14)return 'Zillow ZHVI — Nov 2026';
+    if(local<26)return 'Realtor.com asking $/sq ft — Nov 2026';
+    return 'Census ACS 2025 · Insurify Dec 2026';
+  }
+  if(ai===0)return 'Zillow ZHVI Nov 2026 · Realtor.com Nov 2026';
+  if(ai===7)return 'Example math from state medians — not listings';
+  return '';
+}
+
+/* ===== overlay text per act/sub-shot ===== */
+const KICKERS=['THE HOOK','THE RULES','STATE 1 OF 5','STATE 2 OF 5','STATE 3 OF 5','STATE 4 OF 5','STATE 5 OF 5','SIDE BY SIDE','THE BILLS','TRADE-OFFS','THE VERDICT','YOUR TURN'];
+/* [fracStart, title] sub-shot dalam act */
+const TITLES=[
+ [[0,'Same $300,000 — 5 states'],[0.16,'In one: a family house'],[0.30,'In another: a room + kitchen corner'],[0.44,'Most space → least space'],[0.62,'Animated examples, honest scale'],[0.80,'Plus tax, insurance, HOA'],[0.92,'The smallest is saved for last']],
+ [[0,'How we compare fairly'],[0.14,'Typical value ≠ sale price'],[0.36,'Asking price per square foot'],[0.52,'Simple math, not a promise'],[0.70,'Location changes everything'],[0.86,'Same family, every home']],
+ [[0,'West Virginia — most space'],[0.20,'Budget ≈ 1.7× typical value'],[0.38,'A full family house'],[0.58,'A door that closes'],[0.72,'Gentle carrying costs'],[0.90,'Trade-off: distance']],
+ [[0,'Mississippi — almost as much'],[0.22,'A whole family house'],[0.42,'Insurance: more than double WV'],[0.66,'The quiet second price'],[0.84,'Trade-off: heat + storm risk']],
+ [[0,'Texas — right at the budget'],[0.24,'A real 3-bedroom home'],[0.42,'Highest tax of the five'],[0.62,'Highest insurance, too'],[0.78,'The yearly bills are the twist']],
+ [[0,'California — the condo chapter'],[0.24,'The budget breaks'],[0.42,'1 bed · 1 bath · compact kitchen'],[0.64,'Best chance: inland'],[0.80,'Then the HOA fee arrives']],
+ [[0,'Hawaii — the extreme'],[0.24,'A studio by the ocean'],[0.44,'The living room is the island'],[0.62,'Small tax, small insurance…'],[0.80,'…very large monthly fee']],
+ [[0,'All five, at honest scale'],[0.30,'Hawaii fits inside WV ≈5×'],[0.52,'Same budget, different life'],[0.74,'Example math — not listings']],
+ [[0,'The bills after the purchase'],[0.30,'Until HOA fees enter'],[0.56,'Small home ≠ small bills'],[0.78,'Compare the yearly total']],
+ [[0,'What numbers cannot show'],[0.30,'Square feet where?'],[0.56,'Condition matters, too'],[0.78,'Where? What condition? What bills?']],
+ [[0,'So what does $300,000 buy?'],[0.26,'WV + MS: full family house'],[0.46,'TX: real home, heaviest bills'],[0.64,'CA 671 · HI 421 sq ft'],[0.84,'Same budget, different life']],
+ [[0,'One last honest note'],[0.34,'Space? Bills? Ocean?'],[0.66,'Pick one — tell us why']],
+];
+function titleAt(rawT){
+  const ai=actOfRaw(rawT),f=(rawT-BOUNDS[ai])/(BOUNDS[ai+1]-BOUNDS[ai]);
+  let title=TITLES[ai][0][1];
+  for(const s of TITLES[ai])if(f>=s[0])title=s[1];
+  return title;
+}
+function hookLinesAt(rawT){
+  const t=warp(rawT);
+  const money=fmtN(countVal(t,0,1.7,0,300000));
+  if(t<7)return [`SAME $${money}.`,'5 AMERICAN STATES.'];
+  if(t<13)return ['IN ONE:','A FAMILY HOUSE.'];
+  if(t<19)return ['IN ANOTHER:','A ROOM + KITCHEN CORNER.'];
+  return ['SAME $300,000.','5 DIFFERENT HOMES.'];
+}
+function overlayState(rawT){
+  const ai=actOfRaw(rawT),t=warp(rawT);
+  const hook=ai===0;
+  return {ai,hook,
+    kicker:KICKERS[ai],title:hook?'':titleAt(rawT),
+    headline:hook?hookLinesAt(rawT):null,
+    subline:hook?(t<7?'HOW MUCH HOME DOES IT BUY?':t<19?'HOW?':'MOST SPACE → LEAST SPACE'):'',
+    headlineSize:hook&&Math.max(...hookLinesAt(rawT).map(l=>l.length))>18?74:98,
+    concept:conceptAt(rawT),
+    bignum:hook?'':bigNumAt(rawT),
+    subtitle:cueAt(rawT),
+    source:sourceAt(rawT),
+    example:(ai===0||ai>=2&&ai<=7),
+  };
+}
+
+/* ===== renderer / scene (kit video pertama) ===== */
+const VW=parseInt(new URLSearchParams(location.search).get('w')||'1920');
+const VH=Math.round(VW*9/16);
+document.getElementById('root').style.transform=`scale(${VW/1920})`;
+document.getElementById('root').style.transformOrigin='top left';
+const canvas=document.getElementById('stage');
+const Q=new URLSearchParams(location.search);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:Q.get('aa')!=='0'});
+renderer.setSize(VW,VH,false); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=Q.get('shadow')!=='0'; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true; // set statis: shadow sekali, tokoh pakai blob contact shadow
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe9e7e2);
+const camera=new THREE.PerspectiveCamera(42,1920/1080,0.1,600);
+const hemi=new THREE.HemisphereLight(0xd8ecff,0x8a7a5f,0.95); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);
+sun.position.set(70,95,75); sun.castShadow=true;
+sun.shadow.mapSize.set(parseInt(Q.get('shadowmap')||'2048'),parseInt(Q.get('shadowmap')||'2048'));
+sun.shadow.camera.left=-130;sun.shadow.camera.right=130;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+sun.shadow.camera.far=320; sun.shadow.bias=-0.0004;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbcd8ff,0.5); fill.position.set(60,30,90); scene.add(fill);
+
+/* ===== procedural textures (salinan kit) ===== */
+function makeTex(w,h,fn,rx=1,ry=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const woodTex=makeTex(512,512,(g,w,h)=>{
+  g.fillStyle='#b9834f';g.fillRect(0,0,w,h);
+  const rows=8;
+  for(let i=0;i<rows;i++){const y=i*h/rows;
+    g.fillStyle=`hsl(${28+rnd()*8},${42+rnd()*14}%,${40+rnd()*12}%)`;g.fillRect(0,y,w,h/rows-3);
+    g.strokeStyle='rgba(90,55,25,.35)';
+    for(let k=0;k<7;k++){g.beginPath();const gy=y+rnd()*h/rows;g.moveTo(0,gy);
+      g.bezierCurveTo(w*.3,gy+rnd()*6-3,w*.7,gy+rnd()*6-3,w,gy);g.stroke();}
+    g.fillStyle='rgba(70,42,18,.8)';g.fillRect(0,y+h/rows-3,w,3);
+    g.fillRect(rnd()*w,y,3,h/rows-3);}
+},12,12);
+const grassTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#5d9c4e';g.fillRect(0,0,w,h);
+  for(let i=0;i<2600;i++){g.fillStyle=`hsl(${95+rnd()*35},${38+rnd()*30}%,${26+rnd()*22}%)`;
+    g.fillRect(rnd()*w,rnd()*h,2,3+rnd()*4);}
+},10,10);
+const wallTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f3e7d3';g.fillRect(0,0,w,h);
+  for(let i=0;i<1500;i++){g.fillStyle=`rgba(190,165,130,${rnd()*.12})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+},6,2);
+const rugTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#2e6f73';g.fillRect(0,0,w,h);
+  g.strokeStyle='#e9d8a6';g.lineWidth=7;g.strokeRect(14,14,w-28,h-28);
+  g.strokeStyle='rgba(233,216,166,.5)';g.lineWidth=3;g.strokeRect(34,34,w-68,h-68);
+});
+const tileTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#cfe4e6';g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(110,150,155,.65)';g.lineWidth=3;
+  for(let i=0;i<=4;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,h);g.stroke();
+    g.beginPath();g.moveTo(0,i*64);g.lineTo(w,i*64);g.stroke();}
+},3,3);
+const roofTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#a8503c';g.fillRect(0,0,w,h);
+  for(let y=0;y<h;y+=32){g.fillStyle=`hsl(${10+rnd()*8},${44+rnd()*14}%,${34+rnd()*10}%)`;
+    g.fillRect(0,y,w,29);g.fillStyle='rgba(60,25,15,.55)';g.fillRect(0,y+29,w,3);
+    for(let x=((y/32)%2)*32;x<w;x+=64)g.fillRect(x,y,3,29);}
+},8,4);
+
+const M={
+  wall:new THREE.MeshStandardMaterial({map:wallTex,roughness:.92}),
+  wallIn:new THREE.MeshStandardMaterial({color:0xf7ecd9,roughness:.95}),
+  trim:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6}),
+  wood:new THREE.MeshStandardMaterial({map:woodTex,color:0xe6c39a,roughness:.72}),
+  woodDark:new THREE.MeshStandardMaterial({color:0x7a5230,roughness:.75}),
+  woodLight:new THREE.MeshStandardMaterial({color:0xd9b380,roughness:.8}),
+  grass:new THREE.MeshStandardMaterial({map:grassTex,roughness:1}),
+  concrete:new THREE.MeshStandardMaterial({color:0xb9bcbe,roughness:.95}),
+  glass:new THREE.MeshStandardMaterial({color:0xbfe3f7,roughness:.12,metalness:.1,transparent:true,opacity:.85,emissive:0x9fd0ee,emissiveIntensity:.28}),
+  white:new THREE.MeshStandardMaterial({color:0xf7f7f5,roughness:.45}),
+  metal:new THREE.MeshStandardMaterial({color:0x9aa4ab,roughness:.35,metalness:.75}),
+  black:new THREE.MeshStandardMaterial({color:0x2b2f36,roughness:.55}),
+};
+const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(parent,w,h,d,m,x=0,y=0,z=0,ry=0,kind){
+  const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  o.position.set(x,y,z);o.rotation.y=ry;o.castShadow=true;o.receiveShadow=true;
+  if(kind)o.userData.kind=kind;
+  parent.add(o);return o;
+}
+function cyl(parent,rt,rb,h,m,x=0,y=0,z=0,segN=20){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segN),m);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function sph(parent,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),m);
+  o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function textSprite(text,width=14,color='#ffffff',bg='rgba(15,118,110,.94)',fontPx=72){
+  const meas=document.createElement('canvas').getContext('2d');
+  meas.font=`900 ${fontPx}px Nunito, sans-serif`;
+  const tw=Math.ceil(meas.measureText(text).width)+70;
+  const c=document.createElement('canvas');c.width=Math.max(256,tw);c.height=150;
+  const g=c.getContext('2d');
+  g.fillStyle=bg;g.beginPath();g.roundRect(6,22,c.width-12,106,34);g.fill();
+  g.fillStyle=color;g.font=`900 ${fontPx}px Nunito, sans-serif`;
+  g.textAlign='center';g.textBaseline='middle';g.fillText(text,c.width/2,78);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  s.scale.set(width,width*150/c.width,1);s.renderOrder=20;return s;
+}
+
+/* ===== ground, street, maket bases ===== */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,420),new THREE.MeshStandardMaterial({color:0xe9e7e2,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-3.9;ground.receiveShadow=true;scene.add(ground);
+box(scene,236,0.5,9,mat(0x8f969c,.98),0,-3.55,33.5);            // street
+for(let x=-112;x<=112;x+=8)box(scene,3.6,0.56,0.5,M.white,x,-3.5,33.5).castShadow=false;
+box(scene,236,0.55,3.4,M.concrete,0,-3.5,27.6);                 // sidewalk
+
+/* ===== furniture helpers (gaya kit) ===== */
+function cushion(parent,w,h,d,c,x,y,z){
+  return sph(parent,0.5,mat(c,.94),x,y,z,w,h*2,d);
+}
+function makeSofa(parent,x,z,ry,color,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  const c=color,c2=new THREE.Color(color).multiplyScalar(1.14).getHex();
+  box(g,6.2,1.15,2.5,mat(c,.94),0,0.95,0,0,'sofa');
+  box(g,6.2,2.5,0.75,mat(c,.94),0,1.75,-0.95,0,'sofa');
+  box(g,0.8,1.9,2.5,mat(c,.94),-2.85,1.45,0,0,'sofa');
+  box(g,0.8,1.9,2.5,mat(c,.94),2.85,1.45,0,0,'sofa');
+  [-1.55,0,1.55].forEach(xx=>cushion(g,1.42,0.42,1.9,c2,xx,1.62,0.18));
+  [-1.55,1.55].forEach(xx=>{const b=cushion(g,1.42,1.15,0.5,c2,xx,2.35,-0.55);b.rotation.x=-0.16;});
+  cushion(g,0.85,0.85,0.42,0xf5b921,-1.55,2.2,-0.3);
+  cushion(g,0.85,0.85,0.42,0xe76f51,1.55,2.2,-0.3);
+  [[-2.8,-1],[2.8,-1],[-2.8,1],[2.8,1]].forEach(p=>cyl(g,0.09,0.09,0.45,M.woodDark,p[0],0.22,p[1]));
+  return g;
+}
+function makeBed(parent,x,z,ry,blanket,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  box(g,4.6,0.5,6.6,M.woodDark,0,0.55,0,0,'bed');
+  box(g,4.3,0.6,6.3,mat(0xf4f1ea,.92),0,1.1,0,0,'bed');
+  box(g,4.6,2.6,0.35,M.woodDark,0,1.7,-3.35,0,'bed');
+  cushion(g,1.7,0.32,1.1,0xffffff,-1.05,1.55,-2.45);
+  cushion(g,1.7,0.32,1.1,0xffffff,1.05,1.55,-2.45);
+  box(g,4.35,0.28,3.9,mat(blanket,.94),0,1.5,1.05,0,'bed');
+  return g;
+}
+function makeKitchen(parent,x,z,ry,len,accent){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;parent.add(g);
+  box(g,len,3,2.1,mat(accent,.7),0,1.5,0,0,'kitchen');
+  box(g,len+0.3,0.22,2.4,mat(0xe8e2d4,.4),0,3.1,0,0,'kitchen');
+  box(g,len*0.82,2.4,1.4,mat(accent,.7),0,6.4,-0.35,0,'kitchen');
+  const n=Math.max(2,Math.round(len/3));
+  for(let i=0;i<n;i++){const xx=-len/2+len*(i+0.5)/n;
+    box(g,len/n-0.35,2.2,0.08,mat(new THREE.Color(accent).multiplyScalar(1.15).getHex(),.7),xx,1.45,1.08,0,'kitchen');
+    sph(g,0.09,M.metal,xx,2.2,1.18);}
+  box(g,2.2,0.14,1.8,M.black,-len/2+1.8,3.28,0,0,'kitchen');
+  [[-0.55,-0.45],[0.55,-0.45],[-0.55,0.45],[0.55,0.45]].forEach(p=>cyl(g,0.34,0.34,0.07,mat(0x444a52,.5),-len/2+1.8+p[0],3.38,p[1]));
+  cyl(g,0.55,0.5,0.75,M.metal,-len/2+1.8,3.75,0);
+  box(g,2,0.5,1.6,mat(0xb9c6cc,.35),len/2-1.9,3.05,0,0,'kitchen');
+  cyl(g,0.07,0.07,1.1,M.metal,len/2-1.9,3.8,-0.7);
+  box(g,2.3,6.4,2.4,mat(0xd7dde1,.35),len/2+1.5,3.2,-0.1,0,'kitchen'); // fridge
+  return g;
+}
+function makeTable(parent,x,z,w=5.4,d=3.4,chairs=4){
+  const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+  box(g,w,0.2,d,M.woodLight,0,2.55,0,0,'table');
+  [[-w/2+0.3,-d/2+0.3],[w/2-0.3,-d/2+0.3],[-w/2+0.3,d/2-0.3],[w/2-0.3,d/2-0.3]]
+    .forEach(p=>box(g,0.18,2.5,0.18,M.woodDark,p[0],1.25,p[1],0,'table'));
+  const cols=[0xe76f51,0xf5b921,0x2a9d8f,0x9b5de5,0x3d6e9e,0xef6f9c];
+  for(let i=0;i<chairs;i++){
+    const side=i%2?1:-1,xx=(Math.floor(i/2)-(chairs/4-0.5))*2.1;
+    const cg=new THREE.Group();cg.position.set(xx,0,side*(d/2+1.15));cg.rotation.y=side>0?Math.PI:0;g.add(cg);
+    box(cg,1.5,0.18,1.5,mat(cols[i%6],.85),0,1.55,0,0,'chair');
+    box(cg,1.5,1.9,0.16,mat(cols[i%6],.85),0,2.5,-0.68,0,'chair');
+    [[-0.6,-0.6],[0.6,-0.6],[-0.6,0.6],[0.6,0.6]].forEach(p=>box(cg,0.13,1.55,0.13,M.woodDark,p[0],0.77,p[1],0,'chair'));
+  }
+  sph(g,0.5,mat(0xe76f51,.7),0,2.95,0,1.4,0.55,1.4);
+  sph(g,0.3,mat(0xf4a261,.7),-0.25,3.3,0.1);sph(g,0.28,mat(0xe63946,.7),0.3,3.3,-0.15);
+  return g;
+}
+function makeBath(parent,x,z,ry,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  const tile=box(g,7.6,0.07,5.6,new THREE.MeshStandardMaterial({map:tileTex,roughness:.5}),0,0.04,0);
+  tile.castShadow=false;
+  box(g,4.8,1.9,2.4,M.white,-1.2,0.95,-1.3,0,'bath');
+  box(g,4.3,0.25,2,mat(0xa8d4e6,.25),-1.2,1.82,-1.3,0,'bath');
+  cyl(g,0.07,0.07,3.4,M.metal,-3.35,3.6,-1.3);
+  const sh=cyl(g,0.42,0.2,0.35,M.metal,-2.95,5.35,-1.3);sh.rotation.z=0.5;
+  box(g,1.7,1.35,1.5,M.white,2.75,0.68,-1.55,0,'bath');
+  cyl(g,0.62,0.5,0.55,M.white,2.75,1.55,-1.25);
+  box(g,1.7,1.9,0.5,M.white,2.75,2.2,-2.2,0,'bath');
+  box(g,2.2,2.9,1.9,M.woodLight,2.7,1.45,1.45,0,'bath');
+  cyl(g,0.62,0.45,0.4,M.white,2.7,3.05,1.45);
+  box(g,1.7,2.2,0.12,M.glass,2.7,5.2,2.42);
+  box(g,1.1,2.2,0.16,mat(0xf5b921,.9),-3.55,4.4,1.2);
+  return g;
+}
+function makeShelf(parent,x,z,ry){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;parent.add(g);
+  box(g,4.6,6.4,1.1,M.woodDark,0,3.2,0,0,'shelf');
+  const cols=[0xe76f51,0xf5b921,0x2a9d8f,0x3d6e9e,0x9b5de5,0xef6f9c];
+  for(let r=0;r<3;r++){box(g,4.2,0.16,1.25,M.woodLight,0,1.5+r*1.9,0.05,0,'shelf');
+    for(let i=0;i<6;i++)box(g,0.42,1.25,0.8,mat(cols[(r*2+i)%6],.85),-1.75+i*0.62,2.2+r*1.9,0.18,0,'shelf');}
+  return g;
+}
+function tree(parent,x,z,s=1,baseY=-0.6){
+  const g=new THREE.Group();g.position.set(x,baseY,z);g.scale.setScalar(s);parent.add(g);
+  cyl(g,0.32,0.45,3.4,M.woodDark,0,1.7,0);
+  sph(g,2.1,mat(0x4c8a3f,.95),0,4.6,0,1,1.08,1);
+  sph(g,1.5,mat(0x5da34c,.95),1.3,3.8,0.5);
+  sph(g,1.4,mat(0x437c37,.95),-1.3,3.9,-0.4);
+  return g;
+}
+function palm(parent,x,z,s=1,baseY=-0.6){
+  const g=new THREE.Group();g.position.set(x,baseY,z);g.scale.setScalar(s);parent.add(g);
+  const trunk=cyl(g,0.24,0.36,7.5,mat(0x9a7a52,.9),0,3.75,0);trunk.rotation.z=0.14;
+  for(let i=0;i<7;i++){
+    const fr=new THREE.Group();fr.position.set(1.05,7.5,0);fr.rotation.y=i/7*Math.PI*2;g.add(fr);
+    const leaf=box(fr,4.6,0.14,0.85,mat(0x3f9e4d,.92),2.1,0.55,0);
+    leaf.rotation.z=-0.42;
+  }
+  sph(g,0.42,mat(0x7a5230,.9),0.85,7.15,0.3);sph(g,0.38,mat(0x7a5230,.9),1.25,7.1,-0.25);
+  return g;
+}
+
+/* ===== lima rumah/model di alas maket, luas lantai proporsional sqft contoh ===== */
+const H=8.5;
+const houses=[],stateLabels=[],sqftLabels=[],billTags=[],bars=[];
+const panelCols=[0xdcead8,0xf6e3c2,0xcfe4e6,0xf3d9c8,0xe4def2];
+function windowOn(parent,x,y,z,w,h,ry){
+  const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;parent.add(g);
+  const gl=box(g,w,h,0.1,M.glass,0,0,0);gl.castShadow=false;
+  box(g,w+0.26,0.2,0.22,M.trim,0,h/2+0.06,0);box(g,w+0.26,0.2,0.22,M.trim,0,-h/2-0.06,0);
+  box(g,0.2,h,0.22,M.trim,-w/2-0.06,0,0);box(g,0.2,h,0.22,M.trim,w/2+0.06,0,0);
+  box(g,0.11,h,0.14,M.trim,0,0,0);box(g,w,0.11,0.14,M.trim,0,0,0);
+  return g;
+}
+function buildHouse(st,idx){
+  const g=new THREE.Group();scene.add(g);houses.push(g);
+  const {w,d,cx,cz,zB}=st, condo=st.kind==='condo';
+  // alas maket berlapis (gaya kit)
+  const baseW=w+9,baseD=d+11,baseCz=cz+1.5;
+  box(g,baseW,0.55,baseD,condo?M.concrete:M.grass,cx,-0.9,baseCz);
+  box(g,baseW+0.5,0.85,baseD+0.5,mat(0xc9a876,.98),cx,-1.6,baseCz);
+  box(g,baseW+1,0.95,baseD+1,mat(0x9a7a52,.98),cx,-2.5,baseCz);
+  box(g,baseW+1.5,0.8,baseD+1.5,mat(0x77603f,.98),cx,-3.35,baseCz);
+  if(!condo){ // halaman depan + jalan masuk
+    box(g,4.6,0.16,6.5,M.concrete,cx-w*0.28,-0.55,FRONT_Z+3.4);
+    for(let i=0;i<3;i++)box(g,3,0.14,1.6,M.concrete,cx-w*0.28,-0.52,FRONT_Z+7.6+i*0.1);
+  }
+  // fondasi + lantai kayu
+  box(g,w+1.4,0.65,d+1.4,M.concrete,cx,-0.32,cz);
+  const floor=box(g,w,0.22,d,M.wood,cx,-0.11,cz);floor.castShadow=false;floor.userData.kind='floor';
+  // dinding: belakang + samping penuh, depan cutaway rendah (interior terbuka)
+  const wallM=new THREE.MeshStandardMaterial({map:wallTex,color:st.wall,roughness:.92});
+  box(g,w+0.7,H,0.4,wallM,cx,H/2,zB-0.2,0,'wall');
+  box(g,0.4,H,d,wallM,st.x0-0.2,H/2,cz,0,'wall');
+  box(g,0.4,H,d,wallM,st.x1+0.2,H/2,cz,0,'wall');
+  // panel pastel interior di dinding belakang
+  const np=condo?3:5;
+  for(let i=0;i<np;i++){
+    const pw=w/np;
+    const p=box(g,pw-0.25,H-0.5,0.09,mat(panelCols[(idx+i)%5],.95),st.x0+pw*(i+0.5),(H-0.5)/2,zB+0.08);
+    p.castShadow=false;
+  }
+  // dinding depan rendah + celah pintu + jendela depan rendah
+  const doorX=cx-w*0.28;
+  const segL=(doorX-1.6)-st.x0, segR=st.x1-(doorX+1.6);
+  box(g,segL,1.9,0.4,wallM,st.x0+segL/2,0.95,FRONT_Z+0.2,0,'wall');
+  box(g,segR,1.9,0.4,wallM,doorX+1.6+segR/2,0.95,FRONT_Z+0.2,0,'wall');
+  box(g,w+0.9,0.35,0.7,M.trim,cx,2.05,FRONT_Z+0.2);
+  const door=box(g,3,1.9,0.16,mat(st.accent,.6),doorX-1.2,0.95,FRONT_Z+0.75,0,'wall');door.rotation.y=0.55;
+  // jendela belakang + samping
+  const nwin=condo?2:4;
+  for(let i=0;i<nwin;i++)windowOn(g,st.x0+w*(i+0.5)/nwin,5.2,zB+0.02,Math.min(4.4,w/nwin-2.4),3.2,0);
+  windowOn(g,st.x0-0.02,5.1,cz+2,3.4,3,Math.PI/2);
+  windowOn(g,st.x1+0.02,5.1,cz+2,3.4,3,Math.PI/2);
+  // atap: slope belakang terangkat (cutaway) / parapet condo
+  if(!condo){
+    const roofM=new THREE.MeshStandardMaterial({map:roofTex,color:st.roof,roughness:.9});
+    const slope=box(g,w+2.2,0.3,d*0.24,roofM,cx,H+2.9,zB+d*0.07);
+    slope.rotation.x=0.52;
+    box(g,w+2.2,0.45,0.5,M.woodDark,cx,H+3.15,zB-0.4);
+    box(g,1.6,3.4,1.6,mat(0xb08968,.9),cx+w*0.3,H+2.4,zB+2.2); // cerobong
+  }else{
+    const rimM=mat(st.roof,.85);
+    box(g,w+1.4,0.8,0.7,rimM,cx,H+0.4,zB-0.35,0,'wall');
+    box(g,0.7,0.8,d+1.4,rimM,st.x0-0.35,H+0.4,cz,0,'wall');
+    box(g,0.7,0.8,d+1.4,rimM,st.x1+0.35,H+0.4,cz,0,'wall');
+    box(g,w+1.4,0.35,0.9,M.trim,cx,H+0.95,zB-0.35);
+  }
+  const laneZ=FRONT_Z-5.2;
+  st.laneZ=laneZ;
+  if(!condo){
+    /* rumah keluarga: kamar belakang, dapur kiri, living kanan-depan, dining kiri-depan */
+    const partZ=zB+d*0.44;
+    // partisi horizontal dengan 2 celah pintu
+    const gaps=[cx-w*0.18,cx+w*0.22];
+    let edges=[st.x0];gaps.forEach(gx=>edges.push(gx-1.7,gx+1.7));edges.push(st.x1);
+    for(let i=0;i<edges.length;i+=2){const a=edges[i],b=edges[i+1];
+      if(b-a>0.2)box(g,b-a,5.6,0.3,M.wallIn,(a+b)/2,2.8,partZ,0,'wall');}
+    gaps.forEach(gx=>box(g,3.4,1.7,0.3,M.wallIn,gx,6.45,partZ,0,'wall'));
+    // partisi vertikal kamar belakang (3 kamar + bath)
+    const roomEdges=[st.x0+w*0.30,st.x0+w*0.58,st.x0+w*0.80];
+    roomEdges.forEach(rx=>box(g,0.3,5.6,partZ-zB,M.wallIn,rx,2.8,(zB+partZ)/2,0,'wall'));
+    const bedCols=[0x3d6e9e,0xe76f51,0x2a9d8f];
+    const bedXs=[st.x0+w*0.15,st.x0+w*0.44,st.x0+w*0.69];
+    bedXs.forEach((bx,i)=>makeBed(g,bx,zB+8.2,0,bedCols[i],i===0?1.08:0.92));
+    st.kidBed={x:bedXs[2],footZ:zB+8.2+3.3*0.92};
+    makeBath(g,st.x0+w*0.90,zB+7.8,0,0.92);
+    makeShelf(g,st.x0+w*0.44,partZ-1.1,Math.PI);
+    // dapur di dinding kiri (menghadap +x)
+    makeKitchen(g,st.x0+1.6,cz+3.5,Math.PI/2,Math.min(17,d*0.42),0x49657a);
+    // dining kiri-depan, living kanan-depan
+    makeTable(g,cx-w*0.24,FRONT_Z-11.5,5.6,3.6,5);
+    const sofaX=cx+w*0.24,sofaZ=FRONT_Z-12.5;
+    const rug=box(g,11,0.07,8.5,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),sofaX,0.05,sofaZ+1.2);
+    rug.castShadow=false;
+    makeSofa(g,sofaX,sofaZ,0,st.accent,1.12);
+    box(g,4.4,0.18,2.2,M.woodLight,sofaX,1.05,sofaZ+3.4,0,'table');
+    [[-1.9,-0.85],[1.9,-0.85],[-1.9,0.85],[1.9,0.85]].forEach(p=>box(g,0.16,1,0.16,M.woodDark,sofaX+p[0],0.5,sofaZ+3.4+p[1],0,'table'));
+    box(g,7.5,3.6,0.25,M.black,sofaX,4.6,partZ+0.45,0,'shelf'); // TV di partisi
+    box(g,7,3.15,0.1,mat(0x74c0e3,.35),sofaX,4.6,partZ+0.62);
+    st.sofa={x:sofaX,z:sofaZ,scale:1.12};
+    // lampu + tanaman + storage
+    const lamp=new THREE.Group();lamp.position.set(sofaX+5.4,0,sofaZ-0.6);g.add(lamp);
+    cyl(lamp,0.5,0.6,0.16,M.black,0,0.08,0);cyl(lamp,0.07,0.07,4.6,M.black,0,2.4,0);
+    cyl(lamp,0.72,0.95,1.25,new THREE.MeshStandardMaterial({color:0xffd9a0,roughness:.8,emissive:0xffb45e,emissiveIntensity:.35}),0,5,0);
+    sph(g,0.9,mat(0x558f45,.95),cx+w*0.42,1.5,FRONT_Z-3.2,1.15,1.3,1.15);
+    cyl(g,0.65,0.5,1.1,mat(0xb5542d,.85),cx+w*0.42,0.55,FRONT_Z-3.2);
+    [[0xe76f51],[0xf5b921],[0x2a9d8f]].forEach((c,i)=>
+      box(g,1.8,1.2,1.5,mat(c[0],.85),st.x1-1.6,0.6,partZ+2.2+i*1.9,0,'shelf'));
+    // island dapur + karpet dining + armchair: ruang tengah tidak kosong
+    box(g,7.5,3,2.4,mat(0x8a6844,.75),cx-w*0.30,1.5,FRONT_Z-17.5,0,'kitchen');
+    box(g,7.9,0.2,2.7,mat(0xe8e2d4,.4),cx-w*0.30,3.1,FRONT_Z-17.5,0,'kitchen');
+    sph(g,0.55,mat(0xe76f51,.7),cx-w*0.30,3.5,FRONT_Z-17.5,1.5,0.6,1.5);
+    const rug2=box(g,10.5,0.07,8,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),cx-w*0.24,0.05,FRONT_Z-11.5);
+    rug2.castShadow=false;
+    makeSofa(g,sofaX-7.6,sofaZ+2.2,Math.PI/2,0xf5b921,0.62);
+    makeShelf(g,cx+w*0.05,partZ+1.2,0);
+    sph(g,0.85,mat(0x558f45,.95),cx-w*0.44,1.4,FRONT_Z-3.4,1.1,1.25,1.1);
+    cyl(g,0.6,0.48,1.05,mat(0x3d6e9e,.85),cx-w*0.44,0.52,FRONT_Z-3.4);
+    tree(g,st.x0-2.6,FRONT_Z+3.2,1.05);tree(g,st.x1+2.4,FRONT_Z+2.6,0.9);
+    sph(g,0.95,mat(0x558f45,.95),st.x0+1.6,0.15,FRONT_Z+2.8,1.3,0.75,1);
+    sph(g,0.95,mat(0x4c8a3f,.95),st.x1-1.6,0.15,FRONT_Z+2.8,1.3,0.75,1);
+  }else if(st.code==='CA'){
+    /* condo 671: 1 kamar belakang-kiri, bath belakang-kanan, dapur kiri, living depan */
+    const partZ=zB+d*0.46;
+    box(g,w*0.52,5.6,0.3,M.wallIn,st.x0+w*0.26,2.8,partZ,0,'wall');
+    box(g,0.3,5.6,partZ-zB,M.wallIn,st.x0+w*0.52,2.8,(zB+partZ)/2,0,'wall');
+    makeBed(g,st.x0+w*0.26,zB+4.4,0,0x2a9d8f,0.95);
+    st.kidBed={x:st.x0+w*0.26,footZ:zB+4.4+3.3*0.95};
+    makeBath(g,st.x0+w*0.76,zB+4.2,0,0.8);
+    makeKitchen(g,st.x0+1.6,FRONT_Z-9.5,Math.PI/2,10,0x5b7a8c);
+    makeTable(g,cx-w*0.20,FRONT_Z-13.5,4.4,3,3);
+    const sofaX=cx+w*0.22,sofaZ=FRONT_Z-11.5;
+    const rug=box(g,9,0.07,7,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),sofaX,0.05,sofaZ+1);
+    rug.castShadow=false;
+    makeSofa(g,sofaX,sofaZ,0,st.accent,0.95);
+    box(g,3.8,0.18,2,M.woodLight,sofaX,1.05,sofaZ+3.1,0,'table');
+    st.sofa={x:sofaX,z:sofaZ,scale:0.95};
+    makeShelf(g,st.x1-1.1,FRONT_Z-6.5,-Math.PI/2);
+    palm(g,st.x1+2.8,FRONT_Z+2.6,0.95);
+    sph(g,0.85,mat(0x558f45,.95),st.x0+1.4,0.1,FRONT_Z+2.6,1.25,0.75,1);
+  }else{
+    /* studio HI 421: bed belakang-kiri, bath belakang-kanan, kitchen corner depan-kiri, sofa kecil */
+    box(g,0.3,5.2,d*0.42,M.wallIn,cx+1.2,2.6,zB+d*0.21,0,'wall');
+    box(g,w*0.42,5.2,0.3,M.wallIn,st.x1-w*0.21,2.6,zB+d*0.42,0,'wall');
+    makeBed(g,st.x0+3.4,zB+4.3,0,0xe63946,0.9);
+    st.kidBed={x:st.x0+3.4,footZ:zB+4.3+3.3*0.9};
+    makeBath(g,st.x1-3.6,zB+3.4,0,0.68);
+    makeKitchen(g,st.x0+1.6,FRONT_Z-6.8,Math.PI/2,7.5,0x2a9d8f);
+    const sofaX=cx+w*0.20,sofaZ=FRONT_Z-8.6;
+    const rug=box(g,7.5,0.07,5.6,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),sofaX,0.05,sofaZ+0.8);
+    rug.castShadow=false;
+    makeSofa(g,sofaX,sofaZ,0,st.accent,0.78);
+    box(g,3,0.18,1.7,M.woodLight,sofaX,1.0,sofaZ+2.7,0,'table');
+    st.sofa={x:sofaX,z:sofaZ,scale:0.78};
+    [[0xf5b921],[0x2a9d8f],[0xe76f51]].forEach((c,i)=>
+      box(g,1.6,1.15,1.4,mat(c[0],.85),st.x1-1.4,0.58,FRONT_Z-3.4-i*1.8,0,'shelf'));
+    palm(g,st.x0-2.4,FRONT_Z+2.8,1.05);palm(g,st.x1+2.6,FRONT_Z+2.2,0.9);
+  }
+  // label negara bagian + sqft
+  const lab=textSprite(st.name,Math.min(27,Math.max(14,st.name.length*1.9)),'#ffffff','rgba(20,38,61,.92)',76);
+  lab.position.set(cx,15.4,zB+1);lab.userData.baseW=lab.scale.x;scene.add(lab);stateLabels.push(lab);
+  const sq=textSprite(`≈ ${fmtN(st.sqft)} SQ FT`,13.5,'#ffffff','rgba(15,118,110,.94)',72);
+  sq.position.set(cx,3.4,FRONT_Z+6.2);scene.add(sq);sqftLabels.push(sq);
+  // tag tagihan melayang
+  const tags=[];
+  [['TAX',0xd64541],['INSURANCE',0xf59e0b],['HOA',0x9b5de5]].forEach((cfg,i)=>{
+    const sp=textSprite(cfg[0],10.5,'#ffffff',`rgba(${(cfg[1]>>16)&255},${(cfg[1]>>8)&255},${cfg[1]&255},.94)`,66);
+    sp.position.set(cx+(i-1)*Math.min(11,w*0.3),16.5,zB+4);
+    sp.visible=false;scene.add(sp);tags.push(sp);
+  });
+  billTags.push(tags);
+  return g;
+}
+STATES.forEach(buildHouse);
+
+/* ===== backdrop per negara bagian ===== */
+const clouds=[];
+function mountain(x,z,s,c){
+  const m=new THREE.Mesh(new THREE.ConeGeometry(13*s,17*s,7),mat(c,.98));
+  m.position.set(x,5.5*s,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);
+  const cap=new THREE.Mesh(new THREE.ConeGeometry(4.6*s,6*s,7),mat(0xf4f7f9,.9));
+  cap.position.set(x,13.6*s,z);scene.add(cap);
+}
+mountain(STATES[0].cx-17,STATES[0].zB-17,1.25,0x5b7a68);
+mountain(STATES[0].cx+4,STATES[0].zB-21,1.55,0x4c6a5c);
+mountain(STATES[0].cx+22,STATES[0].zB-15,1.0,0x6a8a72);
+tree(scene,STATES[0].cx-26,STATES[0].zB-6,1.5,-3.4);tree(scene,STATES[0].cx+27,STATES[0].zB-5,1.35,-3.4);
+// MS: awan badai jauh
+{
+  const cl=new THREE.Group();cl.position.set(STATES[1].cx+8,25,STATES[1].zB-20);scene.add(cl);
+  [[0,0,0,5.2],[4.6,-0.7,0.6,4],[-4.6,-0.8,0.4,4.2],[1.8,1.6,-0.6,3.8]].forEach(p=>
+    sph(cl,p[3],mat(0x8fa3b5,.98),p[0],p[1],p[2],1.25,0.62,1));
+  clouds.push(cl);
+  tree(scene,STATES[1].cx-25,STATES[1].zB-6,1.45,-3.4);tree(scene,STATES[1].cx+26,STATES[1].zB-6,1.3,-3.4);
+}
+// TX: pagar + kaktus + matahari
+{
+  const tx=STATES[2];
+  for(let x=tx.x0-4;x<=tx.x1+4;x+=3.4)box(scene,0.32,3.4,0.32,M.woodDark,x,-1.7,tx.zB-6.5);
+  box(scene,tx.w+9,0.3,0.18,M.woodDark,tx.cx,-0.6,tx.zB-6.5);
+  box(scene,tx.w+9,0.3,0.18,M.woodDark,tx.cx,-1.9,tx.zB-6.5);
+  [[tx.x0-6,tx.zB-3],[tx.x1+6.5,tx.zB-4]].forEach(p=>{
+    const cg=new THREE.Group();cg.position.set(p[0],-3.4,p[1]);scene.add(cg);
+    cyl(cg,0.75,0.85,6.4,mat(0x3f8a4d,.9),0,3.2,0);
+    cyl(cg,0.42,0.48,2.6,mat(0x3f8a4d,.9),1.25,4.3,0);
+    cyl(cg,0.42,0.48,2.1,mat(0x3f8a4d,.9),-1.2,3.8,0);
+  });
+  const sunBall=sph(scene,3.4,new THREE.MeshStandardMaterial({color:0xffd166,emissive:0xffb703,emissiveIntensity:.9,roughness:.6}),tx.cx+24,24,tx.zB-24);
+  sunBall.castShadow=false;
+}
+// CA/HI: menara condo di belakang unit + laut HI
+function condoTower(st,hgt,offsetX){
+  const g=new THREE.Group();g.position.set(st.cx+offsetX,0,st.zB-10.5);scene.add(g);
+  box(g,st.w*0.94,hgt,7,mat(0xd8dee2,.9),0,hgt/2-3.4,0);
+  box(g,st.w*0.94+1.2,0.8,7.8,mat(st.roof,.85),0,hgt-3.0,0);
+  const cols=Math.max(3,Math.floor(st.w/4.4)),rows=Math.floor(hgt/4.2);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const win=box(g,2.5,2.6,0.16,(r+c)%3?M.glass:mat(0xffe3a3,.4),
+      -st.w*0.47+st.w*0.94*(c+0.5)/cols,1.2+r*4.2,3.58);
+    win.castShadow=false;
+  }
+  return g;
+}
+condoTower(STATES[3],30,-3);
+condoTower(STATES[4],34,2);
+mountain(STATES[3].cx-24,STATES[3].zB-22,1.05,0x8a9a7a);
+{ // laut di belakang HI
+  const ocean=box(scene,64,0.5,30,new THREE.MeshStandardMaterial({color:0x2e8fb8,roughness:.3,emissive:0x1a6a8c,emissiveIntensity:.35}),
+    STATES[4].cx+16,-3.55,STATES[4].zB-24);
+  ocean.castShadow=false;
+  for(let i=0;i<7;i++){
+    const foam=box(scene,7+rnd()*7,0.56,0.7,mat(0xeaf7fb,.6),STATES[4].cx-6+i*8.5,-3.5,STATES[4].zB-13-rnd()*9);
+    foam.castShadow=false;
+  }
+  palm(scene,STATES[4].cx+17,STATES[4].zB-7,1.25,-3.4);
+}
+
+/* foreground: deretan pohon + lampu jalan mengisi bidang depan wide shot */
+for(let x=-108;x<=108;x+=18){
+  tree(scene,x+(Math.round(x/18)%2?4:-3),46+((Math.round(x/18)%3)*2.2),1.25,-3.7);
+}
+for(let x=-96;x<=96;x+=24){
+  const lp=new THREE.Group();lp.position.set(x,-3.4,40.5);scene.add(lp);
+  cyl(lp,0.14,0.18,7.5,M.black,0,3.75,0);
+  sph(lp,0.62,new THREE.MeshStandardMaterial({color:0xffe3a3,emissive:0xffc37a,emissiveIntensity:.55,roughness:.5}),0,7.8,0);
+}
+/* ===== highlight ring, panah menyusut, tanda tanya, salinan HI di WV, batang tagihan ===== */
+const ring=new THREE.Group();scene.add(ring);
+{
+  const rm=new THREE.MeshStandardMaterial({color:0x0f766e,emissive:0x0f766e,emissiveIntensity:.55,roughness:.5});
+  const mk=(w,d,x,z)=>{const b=box(ring,w,0.55,d,rm,x,-0.35,z);b.castShadow=false;};
+  mk(1,1,0,0); // placeholder diskala per rumah di renderAt
+  ring.userData.parts=[];
+  ring.clear();
+  const p1=box(ring,1,0.55,0.8,rm,0,-0.35,0.5);p1.castShadow=false;
+  const p2=box(ring,1,0.55,0.8,rm,0,-0.35,-0.5);p2.castShadow=false;
+  const p3=box(ring,0.8,0.55,1,rm,0.5,-0.35,0);p3.castShadow=false;
+  const p4=box(ring,0.8,0.55,1,rm,-0.5,-0.35,0);p4.castShadow=false;
+  ring.userData.parts=[p1,p2,p3,p4];
+}
+const shrinkArrow=new THREE.Group();scene.add(shrinkArrow);
+{
+  const am=mat(0xf59e0b,.5);
+  const shaft=cyl(shrinkArrow,0.55,0.55,168,am,0,0,0);shaft.rotation.z=Math.PI/2;shaft.castShadow=false;
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(2.6,7,20),am);
+  cone.position.set(87.5,0,0);cone.rotation.z=-Math.PI/2;shrinkArrow.add(cone);
+  shrinkArrow.position.set(2,21.5,FRONT_Z+4);
+  shrinkArrow.visible=false;
+}
+const questionMark=textSprite('?',9,'#ffffff','rgba(214,69,65,.95)',96);
+questionMark.position.set(STATES[4].cx,15.5,FRONT_Z-4);questionMark.visible=false;scene.add(questionMark);
+// salinan denah HI di dalam WV (act 8)
+const hiCopies=[];
+{
+  const wv=STATES[0],hi=STATES[4];
+  const spots=[[-11.5,-11.5],[11.5,-11.5],[-11.5,11.5],[11.5,11.5],[0,0]];
+  spots.forEach((sp,i)=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(hi.w,0.35,hi.d),
+      new THREE.MeshStandardMaterial({color:0xe63946,transparent:true,opacity:0.42,roughness:.6,emissive:0xe63946,emissiveIntensity:.25}));
+    m.position.set(wv.cx+sp[0],0.35,wv.cz+sp[1]);m.visible=false;m.receiveShadow=true;
+    scene.add(m);hiCopies.push(m);
+    const edge=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),
+      new THREE.LineBasicMaterial({color:0xb91c2e}));
+    edge.position.copy(m.position);edge.visible=false;scene.add(edge);hiCopies.push(edge);
+  });
+}
+// batang tagihan tahunan (act 9): segmen pajak+asuransi, segmen HOA di atasnya
+STATES.forEach(st=>{
+  const g=new THREE.Group();g.position.set(st.cx,0,FRONT_Z+7.5);scene.add(g);
+  const base=box(g,7,1,7,M.concrete,0,-0.1,0);base.castShadow=false;
+  const h1=st.total/450,h2=(st.hoa*12)/450;
+  const seg1=box(g,5.4,1,5.4,mat(0x0f766e,.65),0,0.5,0);seg1.castShadow=false;
+  const seg2=box(g,5.4,1,5.4,mat(0x9b5de5,.65),0,0.5,0);seg2.castShadow=false;
+  const lab=textSprite(`$${fmtN(st.totalHoa)}/YR`,12.5,'#ffffff','rgba(20,38,61,.92)',64);
+  lab.position.set(0,h1+h2+3.4,0);lab.visible=false;g.add(lab);
+  const code=textSprite(st.code,7,'#ffffff','rgba(15,118,110,.94)',72);
+  code.position.set(0,2.2,4.6);code.visible=false;g.add(code);
+  g.visible=false;
+  bars.push({g,seg1,seg2,lab,code,h1,h2});
+});
+
+/* ===== people: cast campuran revisi video pertama, satu keluarga per rumah =====
+   GLB teen16 yang disetujui Nur; laki-laki diubah mesh-nya (masculinize dari revisi
+   video 1: rambut pendek, alis tebal, bahu lebar; ayah berjenggot, anak topi merah).
+   Blush mati di semua clone. Gerakan klip GLB asli Walk/Idle/Wave;
+   duduk/berbaring pose tulang rig yang sama. */
+const gltf=await new GLTFLoader().loadAsync('./assets/karakter.glb');
+const mascGeoCache=new Map();
+function masculinize(model){
+  model.traverse(o=>{
+    if(!o.isMesh)return;
+    if(mascGeoCache.has(o.geometry.uuid)){o.geometry=mascGeoCache.get(o.geometry.uuid);return;}
+    const origUuid=o.geometry.uuid;
+    o.geometry=o.geometry.clone();
+    mascGeoCache.set(origUuid,o.geometry);
+    const pos=o.geometry.attributes.position, idx=o.geometry.index;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const groups=o.geometry.groups.length?o.geometry.groups:[{start:0,count:idx?idx.count:pos.count,materialIndex:0}];
+    const done=new Set();
+    for(const gr of groups){
+      const m=mats[gr.materialIndex||0]; if(!m)continue;
+      const base=m.name.replace(/_shade$/,'');
+      if(!['hair','outline','brow'].includes(base))continue;
+      for(let i=gr.start;i<gr.start+gr.count;i++){
+        const vi=idx?idx.getX(i):i;
+        if(done.has(vi))continue; done.add(vi);
+        let x=pos.getX(vi),y=pos.getY(vi),z=pos.getZ(vi);
+        if(base==='brow'){ y=1.78+(y-1.78)*1.25; }
+        else if(y>1.40&&y<1.86){ y=1.86+(y-1.86)*0.10; x*=0.90; if(z<0)z*=0.85; }
+        pos.setXYZ(vi,x,y,z);
+      }
+    }
+    pos.needsUpdate=true;
+  });
+}
+function headAttach(model,bones,mesh,target){
+  model.updateMatrixWorld(true);
+  const bp=new THREE.Vector3(); bones.Head.getWorldPosition(bp);
+  const s=model.scale.x;
+  mesh.position.set(target[0]-bp.x/s,target[1]-bp.y/s,target[2]-bp.z/s);
+  mesh.castShadow=true;
+  bones.Head.add(mesh);
+}
+function makePerson(cfg){
+  const model=SkeletonUtils.clone(gltf.scene);
+  if(cfg.male)masculinize(model);
+  model.traverse(o=>{
+    if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const cloned=mats.map(m=>{
+      const cm=m.clone();const base=m.name.replace(/_shade$/,'');
+      if(base==='blush'){cm.visible=false;} // Nur: tanpa pipi pink
+      const col=cfg.colors[base];
+      if(col!==undefined){cm.color=new THREE.Color(col);if(m.name.endsWith('_shade'))cm.color.multiplyScalar(0.72);}
+      return cm;});
+    o.material=Array.isArray(o.material)?cloned:cloned[0];
+  });
+  const g=new THREE.Group();g.rotation.order='YXZ';
+  const ms=cfg.h/2.08; model.scale.set(ms*(cfg.broad||1),ms,ms);
+  g.add(model);scene.add(g);
+  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+  const mixer=new THREE.AnimationMixer(model);const acts={};
+  for(const clip of gltf.animations){
+    const a=mixer.clipAction(clip);a.enabled=true;a.setEffectiveWeight(0);a.play();acts[clip.name]=a;
+  }
+  g.userData={model,bones,mixer,acts,h:cfg.h,name:cfg.name,rest:{}};
+  for(const n of ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftArm','RightArm','LeftForeArm','RightForeArm','Spine','Head'])
+    if(bones[n])g.userData.rest[n]=bones[n].rotation.clone();
+  if(cfg.beard&&bones.Head){
+    const beard=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,18),
+      new THREE.MeshStandardMaterial({color:cfg.colors.hair,roughness:.85}));
+    beard.scale.set(0.48,0.34,0.36);
+    headAttach(model,bones,beard,[0,1.33,0.05]);
+  }
+  if(cfg.cap&&bones.Head){
+    const cm=new THREE.MeshStandardMaterial({color:cfg.cap,roughness:.7});
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.55),cm);
+    dome.scale.set(0.70,0.44,0.70);
+    headAttach(model,bones,dome,[0,1.84,-0.02]);
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.035,24),cm);
+    brim.scale.set(0.58,1,0.62);
+    headAttach(model,bones,brim,[0,1.87,0.26]);
+  }
+  return g;
+}
+const ROLE_CFG=[
+ {name:'dad', h:5.8, male:true,beard:true,broad:1.16,colors:{shirt:0x2a6f97,hoodie:0x2a6f97,pants:0x37474f,shorts:0x37474f,hair:0x2d2118,skin:0xc68863}},
+ {name:'mom', h:5.45,colors:{shirt:0xe76f51,hoodie:0xe76f51,pants:0x5b4a68,shorts:0x5b4a68,hair:0x4a2c17,skin:0xe0ac84}},
+ {name:'kid1',h:4.5, male:true,cap:0xd64541,broad:1.07,colors:{shirt:0xf5b921,hoodie:0xf5b921,pants:0x2e6f73,shorts:0x2e6f73,hair:0x1f1710,skin:0xd99e73}},
+ {name:'kid2',h:4.1, colors:{shirt:0xef6f9c,hoodie:0xef6f9c,pants:0x35507a,shorts:0x35507a,hair:0x3a2413,skin:0xe8b48c}},
+ {name:'kid3',h:3.7, male:true,broad:1.05,colors:{shirt:0x2a9d8f,hoodie:0x2a9d8f,pants:0xb5542d,shorts:0xb5542d,hair:0x241a12,skin:0xc68863}},
+];
+STATES[4].laneZ=FRONT_Z-3.6; // studio sempit: jalur jalan di depan sofa
+const blobMat=new THREE.MeshBasicMaterial({color:0x2b3a42,transparent:true,opacity:0.26,depthWrite:false});
+/* LOD geometri: vertex-clustering untuk keluarga non-featured (wide shot),
+   keluarga featured selalu geometri GLB asli penuh. Cache per geometri asal. */
+const lowGeoCache=new Map();
+function lowPolyGeometry(geo,cell=0.038){
+  const cacheKey=geo.uuid+'@'+cell;
+  if(lowGeoCache.has(cacheKey))return lowGeoCache.get(cacheKey);
+  const pos=geo.attributes.position,idx=geo.index;
+  const repMap=new Map(),remap=new Uint32Array(pos.count);
+  for(let i=0;i<pos.count;i++){
+    const key=Math.round(pos.getX(i)/cell)+','+Math.round(pos.getY(i)/cell)+','+Math.round(pos.getZ(i)/cell);
+    if(!repMap.has(key))repMap.set(key,i);
+    remap[i]=repMap.get(key);
+  }
+  const groups=geo.groups.length?geo.groups:[{start:0,count:idx.count,materialIndex:0}];
+  const newIndex=[];const newGroups=[];
+  for(const gr of groups){
+    const start=newIndex.length;
+    for(let i=gr.start;i<gr.start+gr.count;i+=3){
+      const a=remap[idx.getX(i)],b=remap[idx.getX(i+1)],c=remap[idx.getX(i+2)];
+      if(a===b||b===c||a===c)continue;
+      newIndex.push(a,b,c);
+    }
+    newGroups.push({start,count:newIndex.length-start,materialIndex:gr.materialIndex||0});
+  }
+  const g2=geo.clone();
+  g2.setIndex(newIndex);
+  g2.clearGroups();
+  newGroups.forEach(gr=>g2.addGroup(gr.start,gr.count,gr.materialIndex));
+  lowGeoCache.set(cacheKey,g2);
+  return g2;
+}
+const families=STATES.map((st,fi)=>ROLE_CFG.map(cfg=>{
+  const p=makePerson(cfg);p.userData.family=fi;
+  p.userData.meshes=[];
+  p.userData.model.traverse(o=>{if(o.isMesh)p.userData.meshes.push({mesh:o,orig:o.geometry,mid:lowPolyGeometry(o.geometry,0.02),low:lowPolyGeometry(o.geometry)});});
+  p.userData.quality='';
+  const blob=new THREE.Mesh(new THREE.CircleGeometry(1.15,24),blobMat);
+  blob.rotation.x=-Math.PI/2;blob.position.y=0.07;blob.renderOrder=2;scene.add(blob);
+  p.userData.blob=blob;
+  return p;
+}));
+const people=families.flat();
+
+function walkSample(st,t,roleIdx,fi){
+  const laneZ=st.laneZ+(roleIdx===2?1.7:0);
+  const span=st.w*(roleIdx===2?0.40:0.52);
+  const x0=st.cx-span/2, speed=roleIdx===2?2.3:2.7;
+  const travelled=speed*t+fi*7.3+roleIdx*11.7;
+  const s=((travelled%(2*span))+2*span)%(2*span);
+  const dir=s<span?1:-1;
+  const x=dir>0?x0+s:x0+2*span-s;
+  let ry=dir*Math.PI/2;
+  const turnDist=speed*0.75;
+  if(s<turnDist)ry=lerp(-Math.PI/2,Math.PI/2,smooth(s/turnDist));
+  else if(s>span&&s<span+turnDist)ry=lerp(Math.PI/2,-Math.PI/2,smooth((s-span)/turnDist));
+  return {x,y:0,z:laneZ,ry,pose:0,moving:speed,travelled};
+}
+function samplePerson(fi,roleIdx,t){
+  const st=STATES[fi];
+  if(roleIdx===0||roleIdx===2){
+    if(fi===0&&roleIdx===2&&t<10){ // anak WV melambai di opening
+      const u=seg(t,8.6,10);
+      const walk=walkSample(st,t,roleIdx,fi);
+      return {x:lerp(st.cx-4,walk.x,u),y:0,z:lerp(st.laneZ+1.7,walk.z,u),
+              ry:lerp(0.35,walk.ry,u),pose:0,moving:u>0.05&&u<0.95?walk.moving:0,
+              travelled:walk.travelled,wave:t>0.8&&t<8.6?0.85:0};
+    }
+    return walkSample(st,t,roleIdx,fi);
+  }
+  if(roleIdx===1){ // mom duduk sofa
+    return {x:st.sofa.x-1.55*st.sofa.scale,y:-0.28*st.sofa.scale,z:st.sofa.z-0.15,ry:0,pose:1,moving:0,travelled:0};
+  }
+  if(roleIdx===3){ // kid2 duduk sofa (HI: berdiri, sofa sempit)
+    if(st.code==='HI')return {x:st.sofa.x+3.4,y:0,z:st.sofa.z+1.2,ry:-0.5,pose:0,moving:0,travelled:0};
+    return {x:st.sofa.x+1.55*st.sofa.scale,y:0.02,z:st.sofa.z-0.15,ry:0,pose:1,moving:0,travelled:0};
+  }
+  // kid3 berbaring di bed (HI: duduk di tepi bed studio)
+  if(st.code==='HI')return {x:st.kidBed.x,y:-0.42,z:st.kidBed.footZ-1.1,ry:0,pose:1,moving:0,travelled:0};
+  return {x:st.kidBed.x,y:1.62,z:st.kidBed.footZ-0.4,ry:0,pose:2,moving:0,travelled:0};
+}
+function setClip(u,name,weight,time){
+  const a=u.acts[name];if(!a)return;
+  a.setEffectiveWeight(weight);
+  if(weight>0.001){a.time=((time%a.getClip().duration)+a.getClip().duration)%a.getClip().duration;}
+}
+function posePerson(p,t,quality='orig'){
+  if(p.userData.quality!==quality){
+    p.userData.quality=quality;
+    p.userData.meshes.forEach(m=>{m.mesh.geometry=quality==='orig'?m.orig:quality==='mid'?m.mid:m.low;});
+  }
+  const u=p.userData,fi=u.family,roleIdx=ROLE_CFG.findIndex(c=>c.name===u.name);
+  const s=samplePerson(fi,roleIdx,t);
+  const lie=clamp(s.pose-1,0,1),sit=clamp(s.pose,0,1)*(1-lie);
+  const walkW=(s.moving>0&&lie<0.5&&sit<0.5&&!s.wave)?1:0;
+  p.position.set(s.x,s.y,s.z);
+  p.rotation.set(0,s.ry,0);
+  if(lie>0)p.rotation.x=lerp(0,-Math.PI/2,lie);
+  const stride=2.1*(u.h/5.8);
+  setClip(u,'Walk',walkW,(s.travelled||0)/stride*1.05);
+  setClip(u,'Idle',(1-walkW)*(1-sit)*(1-lie)*(s.wave?0.15:1),t*0.9+u.h+fi);
+  setClip(u,'Talk',0,0);
+  setClip(u,'Wave',s.wave||0,t-0.8);
+  u.mixer.update(0);
+  const B=u.bones,R=u.rest;
+  const bend=(name,rx,amt)=>{if(B[name]&&R[name])B[name].rotation.x=R[name].x+rx*amt;};
+  if(sit>0.001||lie>0.001){
+    bend('LeftUpLeg',-1.45,sit);bend('RightUpLeg',-1.45,sit);
+    bend('LeftLeg',1.35,sit);bend('RightLeg',1.35,sit);
+    bend('LeftArm',-0.5,sit);bend('RightArm',-0.5,sit);
+    bend('LeftForeArm',-0.4,sit);bend('RightForeArm',-0.4,sit);
+    bend('Spine',0.12,sit);
+  }
+  p.visible=true;
+  const blob=u.blob;
+  if(blob){blob.visible=true;
+    blob.position.x=s.x;blob.position.z=s.z-(lie>0?2.2:0);
+    blob.scale.set(1,lie>0?2.6:1,1);}
+}
+
+/* ===== kamera: selalu bergerak, keyframe per sub-shot storyboard ===== */
+const CAMKEYS=[
+ // Act 1 hook: frame pertama lima interior terbuka, push-in + pan sejak detik 0
+ [0,[2,99,134],[0,0,3]],[7,[-34,62,104],[-30,1,2]],
+ [13,[-62,34,62],[-79,2,4]],[18,[76,24,54],[91,2,10]],
+ [24,[0,112,76],[0,0,-3]],[30,[-40,66,118],[-12,2,2]],
+ [36,[20,60,122],[12,3,2]],[40,[74,26,60],[91,3,10]],[43,[-36,64,120],[-18,2,2]],
+ // Act 2 rules
+ [52,[-6,72,126],[0,2,0]],[61,[28,62,118],[18,3,2]],[70,[-22,84,104],[-8,1,-2]],
+ [79,[10,58,114],[4,2,3]],[88,[-56,40,78],[-72,2,2]],
+ // Act 3 WV (cx -78.75)
+ [96,[-60,27,60],[-79,2,4]],[106,[-68,20,50],[-81,2,7]],[116,[-94,24,48],[-85,2,-2]],
+ [126,[-62,27,58],[-79,3,4]],[134,[-50,40,76],[-64,2,2]],[139,[-44,38,74],[-40,2,2]],
+ // Act 4 MS (cx -27.25)
+ [147,[-9,26,58],[-27,2,4]],[156,[-17,19,48],[-29,2,7]],[165,[-43,23,46],[-34,2,-2]],
+ [174,[-11,26,56],[-27,3,4]],[183,[0,36,72],[6,2,2]],
+ // Act 5 TX (cx 22.25)
+ [191,[39,26,56],[22,2,4]],[200,[31,19,46],[20,2,7]],[209,[7,23,44],[16,2,-2]],
+ [218,[39,26,54],[22,3,4]],[224,[43,36,68],[35,2,3]],[231,[48,32,62],[54,2,5]],
+ // Act 6 CA (cx 62.25)
+ [239,[76,28,54],[62,2,8]],[248,[70,21,44],[61,2,10]],[257,[50,24,44],[58,2,4]],
+ [266,[76,28,52],[62,3,8]],[273,[80,32,62],[72,2,7]],[280,[82,26,56],[86,2,10]],
+ // Act 7 HI (cx 91.5)
+ [288,[103,24,50],[91,2,11]],[297,[98,18,40],[91,2,12]],[306,[80,21,42],[88,2,7]],
+ [315,[103,24,48],[91,3,11]],[322,[96,29,60],[88,2,9]],[328,[56,72,112],[16,1,1]],
+ // Act 8 side by side
+ [337,[0,112,78],[0,0,-3]],[346,[-60,52,68],[-79,1,-1]],[355,[-18,62,112],[-12,1,1]],
+ [363,[26,56,122],[12,2,2]],[370,[0,50,132],[0,5,12]],
+ // Act 9 bills
+ [379,[-40,36,116],[-32,4,16]],[388,[6,38,122],[4,5,16]],[397,[44,36,112],[46,5,16]],
+ [406,[10,44,126],[6,4,12]],[413,[-32,58,124],[-26,2,1]],
+ // Act 10 trade-offs
+ [422,[-64,38,80],[-77,3,-4]],[431,[-4,38,88],[0,2,1]],[440,[54,36,80],[60,2,3]],
+ [449,[80,33,72],[86,2,7]],[458,[28,60,124],[14,2,1]],
+ // Act 11 verdict
+ [467,[-54,48,100],[-53,1,1]],[476,[22,38,80],[22,2,3]],[485,[76,34,74],[77,2,8]],
+ [494,[8,64,130],[2,2,1]],[503,[-22,60,126],[-14,2,1]],
+ // Act 12 CTA
+ [512,[0,64,132],[0,2,1]],[521,[-48,44,92],[-46,2,3]],[530,[50,38,88],[54,2,5]],
+ [537,[78,32,70],[87,2,9]],[543,[10,62,130],[2,2,1]],
+];
+function sampleCam(t){
+  if(t<=CAMKEYS[0][0])return CAMKEYS[0];
+  for(let i=1;i<CAMKEYS.length;i++){
+    if(t<=CAMKEYS[i][0]){
+      const a=CAMKEYS[i-1],b=CAMKEYS[i];
+      const u=smooth((t-a[0])/(b[0]-a[0]));
+      return [t,
+        [lerp(a[1][0],b[1][0],u),lerp(a[1][1],b[1][1],u),lerp(a[1][2],b[1][2],u)],
+        [lerp(a[2][0],b[2][0],u),lerp(a[2][1],b[2][1],u),lerp(a[2][2],b[2][2],u)]];
+    }
+  }
+  return CAMKEYS[CAMKEYS.length-1];
+}
+/* highlight ring: [waktuDesign, stateIdx] */
+const RING_KEYS=[[0,0],[13,0],[18,4],[24,0],[30,2],[36,3],[40,4],[48,0],[56,1],[64,2],[72,3],[80,4],
+ [88,0],[139,1],[183,2],[231,3],[280,4],[331,0],[333.3,1],[334.8,2],[336.2,3],[337.5,4],[340,0],
+ [376,0],[378.3,1],[380.1,2],[382.3,3],[384.1,4],[389.8,3],[392.3,4],[413,0],[422,1],[431,2],[440,3],[449,4],
+ [458,0],[467,1],[476,2],[485,3],[494,4],[512,0],[522.6,0],[524.7,2],[527.6,4],[537,4]];
+function ringStateAt(t){
+  let cur=RING_KEYS[0],next=null;
+  for(const k of RING_KEYS){if(t>=k[0])cur=k;else{next=k;break;}}
+  if(next&&t>next[0]-1.4){
+    const u=smooth((t-(next[0]-1.4))/1.4);
+    const a=STATES[cur[1]],b=STATES[next[1]];
+    return {cx:lerp(a.cx,b.cx,u),w:lerp(a.w,b.w,u),d:lerp(a.d,b.d,u),cz:lerp(a.cz,b.cz,u)};
+  }
+  const a=STATES[cur[1]];return {cx:a.cx,w:a.w,d:a.d,cz:a.cz};
+}
+function featuredAt(t){
+  const ai=actOfRaw(unwarp(t));
+  if(ai>=2&&ai<=6)return ai-2;
+  return -1;
+}
+
+const headlineEl=document.getElementById('headline');
+const cardEl=document.getElementById('card');
+const cardKicker=cardEl.querySelector('.kicker');
+const cardTitle=cardEl.querySelector('.title');
+const sublineEl=document.getElementById('subline');
+const conceptEl=document.getElementById('concept');
+const bignumEl=document.getElementById('bignum');
+const exampleEl=document.getElementById('example');
+const sourceEl=document.getElementById('source');
+const subtitleEl=document.getElementById('subtitle');
+let lastOverlayKey='';
+function renderAt(rawT){
+  const t=warp(rawT);
+  const cam=sampleCam(t);
+  camera.position.set(cam[1][0],cam[1][1],cam[1][2]);
+  camera.lookAt(cam[2][0],cam[2][1]+(cam[1][2]>100?11:2.2),cam[2][2]);
+  const ov=overlayState(rawT);
+  const key=JSON.stringify(ov);
+  if(key!==lastOverlayKey){
+    lastOverlayKey=key;
+    headlineEl.innerHTML=ov.headline?ov.headline[0]+'<br><span class=\'hl\'>'+ov.headline[1]+'</span>':'';
+    headlineEl.style.display=ov.hook?'block':'none';headlineEl.style.fontSize=ov.headlineSize+'px';
+    sublineEl.textContent=ov.subline;sublineEl.style.display=ov.hook&&ov.subline?'block':'none';
+    cardEl.style.display=ov.hook?'none':'block';
+    cardKicker.textContent=ov.kicker;cardTitle.textContent=ov.title;
+    conceptEl.textContent=ov.concept;conceptEl.style.display=ov.concept?'block':'none';
+    bignumEl.textContent=ov.bignum;bignumEl.style.display=ov.bignum?'block':'none';
+    exampleEl.style.display=ov.example?'block':'none';
+    sourceEl.textContent=ov.source;sourceEl.style.display=ov.source?'block':'none';
+    subtitleEl.textContent=ov.subtitle;subtitleEl.style.display=ov.subtitle?'block':'none';
+  }
+  // highlight ring
+  const rs=ringStateAt(t);
+  ring.position.set(rs.cx,0,rs.cz);
+  const [p1,p2,p3,p4]=ring.userData.parts;
+  p1.scale.x=rs.w+5;p1.position.z=(rs.d+5)/2;
+  p2.scale.x=rs.w+5;p2.position.z=-(rs.d+5)/2;
+  p3.scale.z=rs.d+5;p3.position.x=(rs.w+5)/2;
+  p4.scale.z=rs.d+5;p4.position.x=-(rs.w+5)/2;
+  const feat=featuredAt(t);
+  stateLabels.forEach((sp,i)=>{
+    sp.visible=feat<0||i===feat;
+    const dist=camera.position.distanceTo(sp.position);
+    const k=clamp(dist/135,0.42,1);
+    sp.scale.set(sp.userData.baseW*k,sp.userData.baseW*k*150/560,1);
+  });
+  // label sqft: opening, featured, side-by-side, verdict, CTA
+  sqftLabels.forEach((sp,i)=>{
+    const on=ov.ai===0||ov.ai===7||ov.ai===10||ov.ai===11||i===feat;
+    sp.visible=on;
+    if(on){const pop=ov.ai===0?0.25+0.75*seg(t,0.2+i*0.55,1.3+i*0.55):1;
+      const k=clamp(camera.position.distanceTo(sp.position)/135,0.5,1);
+      sp.scale.set(13.5*pop*k,13.5*150/560*pop*k,1);}
+  });
+  // tag tagihan
+  billTags.forEach((tags,i)=>{
+    const billsPhase=feat===i&&(t-DESIGN[ov.ai])/(DESIGN[ov.ai+1]-DESIGN[ov.ai])>0.66;
+    const hookBills=ov.ai===0&&t>33&&t<40;
+    tags.forEach((sp,j)=>{
+      sp.visible=billsPhase||hookBills;
+      if(sp.visible)sp.position.y=16.5+Math.sin(t*2.2+j*1.3+i)*0.45;
+    });
+  });
+  shrinkArrow.visible=t>19&&t<28.5;
+  if(shrinkArrow.visible)shrinkArrow.position.x=2+Math.sin(t*1.6)*1.6;
+  questionMark.visible=t>38.5&&t<43;
+  if(questionMark.visible){const s=9*(1+0.14*Math.sin(t*6));questionMark.scale.set(s,s*150/300,1);}
+  // salinan HI di WV
+  hiCopies.forEach((m,i)=>{
+    const idx=Math.floor(i/2);
+    const on=t>340+idx*2.2&&t<360;
+    m.visible=on;
+    if(on&&m.material&&m.material.transparent)m.material.opacity=0.42*seg(t,340+idx*2.2,341.4+idx*2.2)*(1-seg(t,356,360));
+  });
+  // batang tagihan act 9
+  bars.forEach((b,i)=>{
+    const on=t>=368&&t<415;
+    b.g.visible=on;
+    if(!on)return;
+    const g1=seg(t,371+i*1.6,380+i*1.6);
+    const g2=seg(t,387+i*1.2,395+i*1.2);
+    b.seg1.scale.y=Math.max(0.001,b.h1*g1);b.seg1.position.y=0.4+b.h1*g1/2;
+    b.seg2.scale.y=Math.max(0.001,b.h2*g2);b.seg2.position.y=0.4+b.h1*g1+b.h2*g2/2;
+    b.seg2.visible=g2>0.02;
+    b.lab.visible=t>393;b.lab.position.y=0.4+b.h1+b.h2+3.2;
+    b.code.visible=t>371;
+  });
+  clouds.forEach((c,i)=>{c.position.x=STATES[1].cx+8+Math.sin(t*0.11+i)*4;});
+  people.forEach(p=>{
+    const actLocal=t-DESIGN[ov.ai],actLen=DESIGN[ov.ai+1]-DESIGN[ov.ai];
+    const nearEdge=actLocal<4||actLocal>actLen-4;
+    // LOD wide shot: ayah/ibu/anak topi merah per rumah (zoom featured tetap berlima)
+    const wideLOD=feat<0&&(p.userData.name==='kid2'||p.userData.name==='kid3');
+    const show=!wideLOD&&(feat<0||p.userData.family===feat||(nearEdge&&Math.abs(p.userData.family-feat)<=1));
+    if(!show){p.visible=false;if(p.userData.blob)p.userData.blob.visible=false;return;}
+    posePerson(p,t,(feat>=0&&p.userData.family===feat)?'mid':'low');
+  });
+  renderer.render(scene,camera);
+}
+
+/* ===== capture lokal: komposit WebGL + overlay (pola video pertama) ===== */
+const capCanvas=document.createElement('canvas');capCanvas.width=VW;capCanvas.height=VH;
+const capCtx=capCanvas.getContext('2d');
+function roundRectPath(g,x,y,w,h,r){
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+function drawOverlay(g,rawT){
+  const ov=overlayState(rawT);
+  g.textBaseline='alphabetic';
+  g.font='900 25px Nunito, sans-serif';
+  const bw=252,bh=76,bx=1920-40-bw,by=34;
+  g.fillStyle='#0f766e';roundRectPath(g,bx,by,bw,bh,16);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';
+  g.fillText('HOW AMERICAN',bx+bw/2,by+32);g.fillText('HOMES WORK',bx+bw/2,by+62);
+  if(ov.hook){
+    g.textAlign='left';g.font=`900 ${ov.headlineSize}px Nunito, sans-serif`;
+    g.fillStyle='#17303a';g.fillText(ov.headline[0],56,56+ov.headlineSize*0.86);
+    const w2=g.measureText(ov.headline[1]).width;
+    g.fillStyle='#0f766e';roundRectPath(g,48,56+ov.headlineSize+14,w2+36,ov.headlineSize+16,14);g.fill();
+    g.fillStyle='#fff';g.fillText(ov.headline[1],66,56+ov.headlineSize+14+ov.headlineSize*0.86);
+    if(ov.subline){
+      g.font='900 50px Nunito, sans-serif';
+      const sw=g.measureText(ov.subline).width;
+      g.fillStyle='rgba(255,255,255,.92)';roundRectPath(g,48,322,sw+44,72,16);g.fill();
+      g.fillStyle='#0f766e';g.fillText(ov.subline,70,322+52);
+    }
+  }else{
+    g.font='900 46px Nunito, sans-serif';
+    const words=ov.title.split(' ');const lines=[];let cur='';
+    words.forEach(w=>{const test=cur?cur+' '+w:w;
+      if(g.measureText(test).width>730&&cur){lines.push(cur);cur=w;}else cur=test;});
+    if(cur)lines.push(cur);
+    const cardH=64+lines.length*56+18;
+    g.fillStyle='rgba(255,255,255,.96)';
+    g.shadowColor='rgba(30,40,50,.22)';g.shadowBlur=22;g.shadowOffsetY=6;
+    roundRectPath(g,40,34,820,cardH,22);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.textAlign='left';g.font='900 26px Nunito, sans-serif';g.fillStyle='#0f766e';
+    g.fillText(ov.kicker,68,34+42);
+    g.font='900 46px Nunito, sans-serif';g.fillStyle='#1c2b33';
+    lines.forEach((ln,i)=>g.fillText(ln,68,34+64+52+i*56));
+  }
+  if(ov.concept){
+    g.font='900 36px Nunito, sans-serif';g.textAlign='left';
+    const cw=g.measureText(ov.concept).width+36;
+    g.fillStyle='rgba(255,255,255,.88)';roundRectPath(g,60,404,cw,56,14);g.fill();
+    g.fillStyle='#40545e';g.fillText(ov.concept,78,404+40);
+  }
+  if(ov.bignum){
+    g.font='900 80px Nunito, sans-serif';g.textAlign='left';
+    const bw2=g.measureText(ov.bignum).width+64;
+    g.fillStyle='#0f766e';g.shadowColor='rgba(30,40,50,.30)';g.shadowBlur=26;g.shadowOffsetY=8;
+    roundRectPath(g,40,210,bw2,120,24);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.fillStyle='#fff';g.fillText(ov.bignum,72,210+86);
+  }
+  if(ov.example){
+    g.font='900 27px Nunito, sans-serif';g.textAlign='left';
+    const ew=g.measureText('Animated example — not a listing').width+36;
+    g.fillStyle='rgba(255,255,255,.94)';roundRectPath(g,40,1080-44-48,ew,48,24);g.fill();
+    g.fillStyle='#8a4b12';g.fillText('Animated example — not a listing',58,1080-44-16);
+  }
+  if(ov.source){
+    g.font='800 25px Nunito, sans-serif';
+    const sw=g.measureText(ov.source).width+32;
+    g.fillStyle='rgba(255,255,255,.90)';roundRectPath(g,1920-40-sw,126,sw,46,23);g.fill();
+    g.fillStyle='#40545e';g.textAlign='left';g.fillText(ov.source,1920-40-sw+16,126+31);
+  }
+  if(ov.subtitle){
+    g.font='800 40px Nunito, sans-serif';
+    const sw=g.measureText(ov.subtitle).width+68;
+    g.fillStyle='rgba(15,35,45,.88)';
+    roundRectPath(g,(1920-sw)/2,1080-44-72,sw,72,36);g.fill();
+    g.fillStyle='#fff';g.textAlign='center';g.fillText(ov.subtitle,960,1080-44-24);
+  }
+}
+window.__capture=function(t){
+  renderAt(t);
+  capCtx.setTransform(VW/1920,0,0,VW/1920,0,0);
+  capCtx.drawImage(canvas,0,0,1920,1080);
+  drawOverlay(capCtx,t);
+  return capCanvas.toDataURL('image/jpeg',0.92);
+};
+window.__seek=renderAt;window.__people=people;window.__families=families;
+window.__scene=scene;window.__camera=camera;window.__renderer=renderer;window.__states=STATES;
+window.__auditAt=function(t,fast){
+  if(fast){people.forEach(p=>posePerson(p,t));}
+  else renderAt(t);
+  scene.updateMatrixWorld(true);
+  const obs=[];
+  houses.forEach((h,hi)=>h.traverse(o=>{
+    if(o.isMesh&&o.visible&&o.userData.kind&&o.userData.kind!=='floor'){
+      const b=new THREE.Box3().setFromObject(o);
+      if(!isFinite(b.min.x))return;
+      obs.push({name:o.userData.kind,house:STATES[hi].code,box:b});
+    }}));
+  const hits=[];
+  for(const p of people){
+    const pts=[];
+    p.userData.model.traverse(o=>{if(o.isBone){const v=new THREE.Vector3();o.getWorldPosition(v);pts.push([o.name,v]);}});
+    for(const [bn,v] of pts){
+      for(const ob of obs){
+        const b=ob.box;
+        if(v.x>b.min.x-0.12&&v.x<b.max.x+0.12&&v.y>b.min.y-0.12&&v.y<b.max.y+0.12&&v.z>b.min.z-0.12&&v.z<b.max.z+0.12){
+          hits.push({person:p.userData.name,family:STATES[p.userData.family].code,bone:bn,
+            obstacle:ob.name,house:ob.house,t:+t.toFixed(2)});
+          break;
+        }
+      }
+    }
+  }
+  return hits;
+};
+window.addEventListener('hf-seek',e=>{renderAt(e.detail.time);});
+const tl=gsap.timeline({paused:true});
+tl.to({},{duration:DUR},0);
+window.__timelines=window.__timelines||{};window.__timelines.main=tl;
+renderAt(0);
+window.__ready=true;
+</script>
+</body></html>
