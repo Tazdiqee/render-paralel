@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-Black.woff2') format('woff2');font-weight:900}
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-ExtraBold.woff2') format('woff2');font-weight:800}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e9e7e2}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:'Nunito',sans-serif;background:#e9e7e2}
+#stage{position:absolute;inset:0;width:1080px;height:1920px}
+#badge{position:absolute;top:40px;right:36px;background:#0f766e;color:#fff;font-weight:900;font-size:25px;letter-spacing:1.5px;padding:12px 20px;border-radius:16px;text-align:center;line-height:1.15;box-shadow:0 4px 14px rgba(30,40,50,.25);z-index:5}
+#concept{position:absolute;top:132px;right:36px;width:max-content;background:rgba(255,255,255,.88);padding:5px 12px;border-radius:10px;color:#43565f;font-weight:800;font-size:30px;z-index:5}
+#card{position:absolute;top:44px;left:36px;max-width:660px;background:rgba(255,255,255,.96);border-radius:22px;padding:20px 28px 22px;box-shadow:0 6px 22px rgba(30,40,50,.22);z-index:5}
+#card .kicker{color:#0f766e;font-weight:900;font-size:26px;letter-spacing:2.5px}
+#card .title{color:#1c2b33;font-weight:900;font-size:52px;line-height:1.08;margin-top:4px}
+#headline{position:absolute;top:118px;left:48px;width:92%;color:#17303a;font-weight:900;font-size:92px;line-height:1.04;z-index:5}
+#headline .hl{background:#0f766e;color:#fff;padding:2px 18px;border-radius:14px}
+#headline .hlw{background:rgba(255,255,255,.93);padding:2px 18px;border-radius:14px}
+#subline{position:absolute;top:340px;left:52px;width:max-content;max-width:920px;background:rgba(255,255,255,.92);padding:6px 14px;border-radius:12px;color:#0f766e;font-weight:900;font-size:44px;line-height:1.12;z-index:5}
+#bigpill{position:absolute;left:50%;transform:translateX(-50%);top:1230px;width:max-content;background:#0f766e;color:#fff;font-weight:900;font-size:72px;line-height:1;padding:22px 40px;border-radius:26px;box-shadow:0 8px 26px rgba(30,40,50,.3);z-index:5;display:none}
+#planning{position:absolute;left:50%;transform:translateX(-50%);top:1395px;width:max-content;background:#17303a;color:#fff;font-weight:900;font-size:36px;letter-spacing:1px;padding:14px 28px;border-radius:16px;z-index:5;display:none}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="24.6" data-width="1080" data-height="1920" data-fps="30">
+<canvas id="stage" width="1080" height="1920"></canvas>
+<div id="vignette"></div>
+<div id="badge">HOW AMERICAN<br>HOMES WORK</div>
+<div id="concept">Animated concept</div>
+<div id="card"><div class="kicker"></div><div class="title"></div></div>
+<div id="headline"></div><div id="subline"></div>
+<div id="bigpill"></div>
+<div id="planning">EXAMPLE BUDGET — PLANNING RANGE, NOT A QUOTE</div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script type="module">
+import * as THREE from './assets/three.module.js';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import * as SkeletonUtils from './assets/SkeletonUtils.js';
+
+/* ===== TIMING terkunci ke VO asli (Iapetus 22,77 dtk, whisper word timestamps) =====
+   TIMING[i] = awal kalimat VO ke-(i+1). VO di-mux mulai +0,3 dtk.
+   DUR = 0,3 + 22,77 + ekor 1,53 = 24,6 dtk. */
+const TIMING=[0,2.76,5.18,6.94,9.16,10.72,13.22,18.04,21.50];
+const DUR=24.6;
+const T=TIMING;
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+const seg=(t,a,b)=>smooth((t-a)/(b-a));
+const easeOut=u=>1-Math.pow(1-clamp(u,0,1),3);
+let seed=24680; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+function shotAt(t){let s=0;while(s<8&&t>=T[s+1])s++;return s;}
+
+/* ===== renderer / scene (kit Ide 13) ===== */
+const VW=parseInt(new URLSearchParams(location.search).get('w')||'1080');
+const VH=Math.round(VW*16/9);
+document.getElementById('root').style.transform=`scale(${VW/1080})`;
+document.getElementById('root').style.transformOrigin='top left';
+const canvas=document.getElementById('stage');
+const Q=new URLSearchParams(location.search);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:Q.get('aa')!=='0'});
+renderer.setSize(VW,VH,false); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=Q.get('shadow')!=='0'; renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe9e7e2);
+const camera=new THREE.PerspectiveCamera(48,1080/1920,0.1,400);
+const hemi=new THREE.HemisphereLight(0xd8ecff,0x8a7a5f,0.95); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);
+sun.position.set(24,32,20); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-20;sun.shadow.camera.right=20;sun.shadow.camera.top=20;sun.shadow.camera.bottom=-20;
+sun.shadow.camera.far=120; sun.shadow.bias=-0.0004;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbcd8ff,0.5); fill.position.set(-24,12,26); scene.add(fill);
+const stoveLight=new THREE.PointLight(0xff8c3a,0,9); stoveLight.position.set(-1.3,3.6,-1.6); scene.add(stoveLight);
+const fridgeLight=new THREE.PointLight(0xcfeaff,0,7); fridgeLight.position.set(1.5,1.8,-0.6); scene.add(fridgeLight);
+
+/* ===== textures (kit Ide 13) ===== */
+function makeTex(w,h,fn,rx=1,ry=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const woodTex=makeTex(512,512,(g,w,h)=>{
+  g.fillStyle='#b9834f';g.fillRect(0,0,w,h);
+  const rows=8;
+  for(let i=0;i<rows;i++){const y=i*h/rows;
+    g.fillStyle=`hsl(${28+rnd()*8},${42+rnd()*14}%,${40+rnd()*12}%)`;g.fillRect(0,y,w,h/rows-3);
+    g.strokeStyle='rgba(90,55,25,.35)';
+    for(let k=0;k<7;k++){g.beginPath();const gy=y+rnd()*h/rows;g.moveTo(0,gy);
+      g.bezierCurveTo(w*.3,gy+rnd()*6-3,w*.7,gy+rnd()*6-3,w,gy);g.stroke();}
+    g.fillStyle='rgba(70,42,18,.8)';g.fillRect(0,y+h/rows-3,w,3);
+    g.fillRect(rnd()*w,y,3,h/rows-3);}
+},3,4);
+const wallTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f3e7d3';g.fillRect(0,0,w,h);
+  for(let i=0;i<1500;i++){g.fillStyle=`rgba(190,165,130,${rnd()*.12})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+},4,2);
+const tileTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#dcebe8';g.fillRect(0,0,w,h);
+  const tw=64,th=32;
+  for(let y=0;y<h/th;y++)for(let x=-1;x<w/tw+1;x++){
+    const ox=(y%2)*tw/2;
+    g.fillStyle=`hsl(${172+rnd()*14},${26+rnd()*16}%,${76+rnd()*10}%)`;
+    g.fillRect(x*tw+ox+2,y*th+2,tw-4,th-4);}
+},6,1);
+const rugTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#2e6f73';g.fillRect(0,0,w,h);
+  g.strokeStyle='#e9d8a6';g.lineWidth=7;g.strokeRect(14,14,w-28,h-28);
+  g.strokeStyle='rgba(233,216,166,.5)';g.lineWidth=3;g.strokeRect(34,34,w-68,h-68);
+  for(let i=0;i<900;i++){g.fillStyle=`rgba(255,255,255,${rnd()*.06})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+},2,1);
+
+const M={
+  wall:new THREE.MeshStandardMaterial({map:wallTex,roughness:.92}),
+  trim:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6}),
+  wood:new THREE.MeshStandardMaterial({map:woodTex,roughness:.72}),
+  woodDark:new THREE.MeshStandardMaterial({color:0x7a5230,roughness:.75}),
+  woodLight:new THREE.MeshStandardMaterial({color:0xd9b380,roughness:.8}),
+  cabinet:new THREE.MeshStandardMaterial({color:0x2e6f73,roughness:.55}),
+  cabinetDark:new THREE.MeshStandardMaterial({color:0x265a5e,roughness:.6}),
+  counter:new THREE.MeshStandardMaterial({color:0xf2ead9,roughness:.35}),
+  tile:new THREE.MeshStandardMaterial({map:tileTex,roughness:.4}),
+  glass:new THREE.MeshStandardMaterial({color:0xbfe3f7,roughness:.12,metalness:.1,transparent:true,opacity:.85,emissive:0x9fd0ee,emissiveIntensity:.3}),
+  white:new THREE.MeshStandardMaterial({color:0xf7f7f5,roughness:.45}),
+  metal:new THREE.MeshStandardMaterial({color:0x9aa4ab,roughness:.35,metalness:.75}),
+  steel:new THREE.MeshStandardMaterial({color:0x5b6b76,roughness:.35,metalness:.8}),
+  black:new THREE.MeshStandardMaterial({color:0x2b2f36,roughness:.55}),
+  red:new THREE.MeshStandardMaterial({color:0xd64541,roughness:.5}),
+  teal:new THREE.MeshStandardMaterial({color:0x0f766e,roughness:.6}),
+};
+const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(parent,w,h,d,m,x=0,y=0,z=0,ry=0){
+  const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  o.position.set(x,y,z);o.rotation.y=ry;o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function cyl(parent,rt,rb,h,m,x=0,y=0,z=0,segN=20){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segN),m);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function sph(parent,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),m);
+  o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function textSprite(text,height=0.95,bg='rgba(15,118,110,.95)',color='#ffffff'){
+  const fs=64,pad=44;
+  const c=document.createElement('canvas');const g0=c.getContext('2d');
+  g0.font=`900 ${fs}px Nunito, sans-serif`;
+  const tw=g0.measureText(text).width;
+  c.width=Math.ceil(tw+pad*2);c.height=fs+56;
+  const g=c.getContext('2d');
+  g.fillStyle=bg;g.beginPath();g.roundRect(6,6,c.width-12,c.height-12,(c.height-12)/2);g.fill();
+  g.fillStyle=color;g.font=`900 ${fs}px Nunito, sans-serif`;
+  g.textAlign='center';g.textBaseline='middle';g.fillText(text,c.width/2,c.height/2+3);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  s.scale.set(height*c.width/c.height,height,1);s.renderOrder=20;return s;
+}
+/* obstacle registry untuk audit tabrakan */
+const OBSTACLES=[];
+function regObs(group,name){group.traverse(o=>{if(o.isMesh&&!o.userData.noAudit)OBSTACLES.push({mesh:o,name});});}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshStandardMaterial({color:0xe9e7e2,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-4.45;ground.receiveShadow=true;scene.add(ground);
+
+/* ================= SET DAPUR 6 KAKI =================
+   Dinding belakang = 6 FT (x -6,4..6,4). Counter di dinding belakang,
+   pantry tinggi di ujung kanan meluncur keluar, meja lipat di dinding kiri. */
+const kitchen=new THREE.Group();scene.add(kitchen);
+{ /* slab + lantai (permukaan y=0) */
+  [box(kitchen,16.5,0.55,13.2,mat(0x7fae62,.98),0,-1.15,0.3),
+   box(kitchen,17,0.85,13.7,mat(0xc9a876,.98),0,-1.85,0.3),
+   box(kitchen,17.5,0.95,14.2,mat(0x9a7a52,.98),0,-2.75,0.3),
+   box(kitchen,18,0.8,14.7,mat(0x77603f,.98),0,-3.6,0.3)
+  ].forEach(o=>{o.userData.floor=true;o.castShadow=false;});
+  const fl=box(kitchen,15.4,0.5,12.2,M.wood,0,-0.25,0.5);fl.userData.floor=true;fl.castShadow=false;
+  const rug=box(kitchen,6.4,0.06,2.6,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),0.2,0.03,1.5);
+  rug.userData.floor=true;rug.castShadow=false;
+}
+/* dinding: belakang + kiri penuh + kanan parsial (kamera masuk dari depan) */
+const wallsG=new THREE.Group();kitchen.add(wallsG);
+let glowL,glowR;
+{
+  // back wall segments around window above sink (x -5.7..-2.9, y 3.7..6.9)
+  box(wallsG,0.9,8.8,0.35,M.wall,-6.0,4.4,-3.6);
+  box(wallsG,9.3,8.8,0.35,M.wall,1.75,4.4,-3.6);
+  box(wallsG,2.8,3.7,0.35,M.wall,-4.3,1.85,-3.6);
+  box(wallsG,2.8,1.9,0.35,M.wall,-4.3,7.85,-3.6);
+  box(wallsG,0.35,8.8,9.6,M.wall,-6.4,4.4,1.1);       // left wall
+  box(wallsG,0.35,8.8,5.6,M.wall,6.4,4.4,-0.9);       // right wall (partial)
+  // window + frame + sill plant
+  const gl=box(wallsG,2.7,3.1,0.1,M.glass,-4.3,5.3,-3.6);gl.castShadow=false;
+  box(wallsG,3.0,0.2,0.24,M.trim,-4.3,6.95,-3.55);box(wallsG,3.0,0.2,0.3,M.trim,-4.3,3.65,-3.5);
+  box(wallsG,0.2,3.3,0.24,M.trim,-5.75,5.3,-3.55);box(wallsG,0.2,3.3,0.24,M.trim,-2.85,5.3,-3.55);
+  box(wallsG,0.12,3.1,0.14,M.trim,-4.3,5.3,-3.55);box(wallsG,2.7,0.12,0.14,M.trim,-4.3,5.3,-3.55);
+  cyl(wallsG,0.3,0.24,0.5,mat(0xb5542d,.85),-5.2,3.95,-3.4);
+  sph(wallsG,0.45,mat(0x4c8a3f,.95),-5.2,4.5,-3.4,1,0.85,1);
+  // backsplash tiles behind counter
+  const bs=box(wallsG,9.6,1.7,0.08,M.tile,-1.3,3.55,-3.4);bs.castShadow=false;
+  // wall glow panels (shot 2: dinding kiri-kanan menyala)
+  const glowMat=()=>new THREE.MeshStandardMaterial({color:0x0f766e,roughness:.5,transparent:true,opacity:0,emissive:0x14b8a6,emissiveIntensity:1.4});
+  glowL=box(wallsG,0.1,8.8,9.6,glowMat(),-6.18,4.4,1.1);glowL.castShadow=false;glowL.userData.noAudit=true;
+  glowR=box(wallsG,0.1,8.8,5.6,glowMat(),6.18,4.4,-0.9);glowR.castShadow=false;glowR.userData.noAudit=true;
+  const stripL=box(wallsG,0.34,8.8,0.1,glowL.material,-6.22,4.4,-3.38);stripL.castShadow=false;stripL.userData.noAudit=true;
+  const stripR=box(wallsG,0.34,8.8,0.1,glowR.material,6.22,4.4,-3.38);stripR.castShadow=false;stripR.userData.noAudit=true;
+  // picture + clock on left wall
+  const pic=new THREE.Group();pic.position.set(-6.18,6.2,3.4);pic.rotation.y=Math.PI/2;wallsG.add(pic);
+  box(pic,2.2,1.7,0.12,M.woodDark,0,0,0);
+  box(pic,1.9,1.4,0.14,mat(0xf5b921,.85),0,0,0.01);
+  sph(pic,0.4,mat(0xe76f51,.8),0,0.1,0.1,1,1,0.3);
+  const clock=cyl(wallsG,0.62,0.62,0.14,M.white,2.6,7.6,-3.38);clock.rotation.x=Math.PI/2;
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(0.62,0.07,10,40),M.teal);
+  rim.position.set(2.6,7.6,-3.3);wallsG.add(rim);
+  const hand1=box(wallsG,0.07,0.48,0.05,M.black,2.6,7.78,-3.28);hand1.castShadow=false;
+  const hand2=box(wallsG,0.4,0.07,0.05,M.black,2.78,7.6,-3.28);hand2.castShadow=false;
+}
+regObs(wallsG,'wall');
+
+/* counter run: kabinet + countertop + kabinet atas */
+const counterG=new THREE.Group();kitchen.add(counterG);
+{
+  box(counterG,9.4,2.5,2.3,M.cabinet,-1.3,1.25,-2.3);            // base cabinets x[-6,3.4]
+  box(counterG,9.7,0.22,2.55,M.counter,-1.3,2.61,-2.28);         // countertop y2.5..2.72
+  box(counterG,9.4,0.28,2.1,M.cabinetDark,-1.3,0.14,-2.38);      // toe kick
+  // door fronts + handles (sink/stove/fridge zones get own fronts below)
+  [-5.5,-3.55,0.05,2.95].forEach(x=>{
+    box(counterG,0.95,1.95,0.07,M.cabinetDark,x,1.35,-1.13);
+    const h=cyl(counterG,0.045,0.045,0.55,M.metal,x,2.12,-1.05);h.rotation.z=Math.PI/2;
+  });
+  // drawer line under counter
+  [-5.5,-3.55,-1.3,0.05,2.95].forEach(x=>{
+    box(counterG,0.95,0.42,0.07,M.cabinetDark,x,2.28,-1.13);
+  });
+  // upper cabinets right of window + under-cabinet light strip
+  box(counterG,4.6,2.5,1.15,M.cabinet,1.15,6.45,-3.0);
+  [-0.55,0.6,1.75,2.9].forEach(x=>{
+    box(counterG,1.0,2.3,0.07,M.cabinetDark,x,6.45,-2.4);
+    cyl(counterG,0.04,0.04,0.4,M.metal,x+0.32,5.55,-2.33);
+  });
+  const strip=box(counterG,4.6,0.09,0.12,mat(0xffd9a0,.5),1.15,5.16,-2.5);
+  strip.material.emissive=new THREE.Color(0xffc978);strip.material.emissiveIntensity=0.9;strip.castShadow=false;
+  // open shelf between window and cabinets, with mugs/jars
+  box(counterG,1.9,0.14,0.95,M.woodLight,-1.95,5.6,-3.05);
+  box(counterG,1.9,0.14,0.95,M.woodLight,-1.95,6.9,-3.05);
+  [0xe76f51,0xf5b921,0x2a9d8f].forEach((c,i)=>cyl(counterG,0.19,0.16,0.42,mat(c,.6),-2.55+i*0.6,5.9,-3.05));
+  [0x9b5de5,0xe76f51,0xf5b921].forEach((c,i)=>{
+    cyl(counterG,0.24,0.24,0.62,mat(c,.55),-2.55+i*0.6,7.3,-3.05);
+    cyl(counterG,0.25,0.25,0.1,M.woodDark,-2.55+i*0.6,7.66,-3.05);
+  });
+  // microwave under upper cabinet (right end)
+  box(counterG,1.7,1.05,1.15,M.black,2.75,4.55,-2.95);
+  box(counterG,1.15,0.8,0.06,M.glass,2.55,4.55,-2.36);
+  box(counterG,0.3,0.8,0.06,M.steel,3.32,4.55,-2.36);
+  // counter props: fruit bowl, kettle, utensil crock, paper towel
+  cyl(counterG,0.55,0.3,0.3,mat(0xe76f51,.6),-2.75,2.88,-2.5);
+  [[-2.95,3.15,-2.6,0xf5b921],[-2.55,3.15,-2.45,0xe4572e],[-2.75,3.32,-2.52,0x8ac926]]
+    .forEach(p=>sph(counterG,0.21,mat(p[3],.55),p[0],p[1],p[2]));
+  cyl(counterG,0.34,0.4,0.75,M.steel,0.15,3.1,-2.85);
+  cyl(counterG,0.3,0.3,0.12,M.black,0.15,3.52,-2.85);
+  cyl(counterG,0.3,0.26,0.65,mat(0x2a9d8f,.6),-0.35,3.05,-3.05);
+  [[-0.45,0.25],[-0.3,-0.2],[-0.2,0.4]].forEach(p=>{
+    const u=cyl(counterG,0.035,0.035,0.85,M.woodLight,p[0],3.6,-3.05);u.rotation.z=p[1];});
+  cyl(counterG,0.26,0.26,0.85,M.white,3.05,3.15,-2.9);
+  // pendant lights
+  [[0.4,0.9],[-4.7,2.3]].forEach(p=>{
+    cyl(counterG,0.035,0.035,2.0,M.black,p[0],8.3,p[1]);
+    cyl(counterG,0.22,0.62,0.7,M.teal,p[0],7.15,p[1]);
+    const bulb=sph(counterG,0.2,mat(0xffd9a0,.4),p[0],6.85,p[1]);
+    bulb.material.emissive=new THREE.Color(0xffc978);bulb.material.emissiveIntensity=1.2;bulb.castShadow=false;
+  });
+}
+regObs(counterG,'counter');
+
+/* sink + penutup talenan + keran + air (shot 3) */
+const sinkG=new THREE.Group();kitchen.add(sinkG);
+let sinkCover,waterStream,waterSplash;
+{
+  box(sinkG,1.9,0.16,1.7,M.steel,-4.3,2.66,-2.25);               // rim
+  box(sinkG,1.65,0.75,1.45,mat(0x3d4a54,.4),-4.3,2.28,-2.25);    // basin
+  box(sinkG,1.5,0.08,1.3,mat(0x7fb8c9,.25),-4.3,2.5,-2.25);      // water in basin
+  // faucet: riser + arc + spout
+  cyl(sinkG,0.11,0.13,1.05,M.metal,-4.3,3.25,-3.15);
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.09,12,24,Math.PI),M.metal);
+  arc.position.set(-4.3,3.78,-2.94);arc.rotation.y=Math.PI/2;arc.castShadow=true;sinkG.add(arc);
+  cyl(sinkG,0.09,0.1,0.34,M.metal,-4.3,3.62,-2.52);
+  const lever=box(sinkG,0.5,0.08,0.12,M.metal,-4.02,3.55,-3.15);lever.rotation.z=0.35;
+  // cutting-board cover, hinged at back edge (lifts up = shot 3)
+  sinkCover=new THREE.Group();sinkCover.position.set(-4.3,2.76,-3.05);sinkG.add(sinkCover);
+  box(sinkCover,1.95,0.13,1.75,M.woodLight,0,0.07,0.88);
+  box(sinkCover,1.7,0.05,0.18,M.woodDark,0,0.16,1.62);           // handle strip
+  const tomato=sph(sinkCover,0.24,mat(0xe4572e,.5),-0.45,0.32,0.75);
+  sph(sinkCover,0.1,mat(0x4c8a3f,.8),-0.45,0.52,0.75,1,0.5,1);
+  // water stream (visible briefly)
+  waterStream=cyl(sinkG,0.055,0.075,1.0,new THREE.MeshStandardMaterial({
+    color:0x9fd8f2,roughness:.15,transparent:true,opacity:0}),-4.3,2.95,-2.52);
+  waterStream.castShadow=false;waterStream.userData.noAudit=true;
+  waterSplash=cyl(sinkG,0.34,0.4,0.07,new THREE.MeshStandardMaterial({
+    color:0xbfe9fa,roughness:.15,transparent:true,opacity:0}),-4.3,2.56,-2.52);
+  waterSplash.castShadow=false;waterSplash.userData.noAudit=true;
+}
+regObs(sinkG,'sink');
+const sinkLabel=textSprite('1 SINK',0.95);sinkLabel.position.set(-4.3,4.9,-1.6);kitchen.add(sinkLabel);
+
+/* kompor 2 tungku + panci + uap (shot 4) */
+const stoveG=new THREE.Group();kitchen.add(stoveG);
+const burnerMats=[],steamPuffs=[];
+{
+  box(stoveG,1.85,0.1,1.8,M.black,-1.3,2.76,-2.28);              // glass cooktop
+  [[-1.75,-2.62,0.42],[-0.85,-1.95,0.34]].forEach(b=>{
+    const bm=new THREE.MeshStandardMaterial({color:0x3a3f47,roughness:.5,
+      emissive:0xff6a1a,emissiveIntensity:0});
+    burnerMats.push(bm);
+    cyl(stoveG,b[2],b[2],0.07,bm,b[0],2.84,b[1]);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(b[2]*0.62,0.045,8,32),bm);
+    ring.position.set(b[0],2.88,b[1]);ring.rotation.x=Math.PI/2;stoveG.add(ring);
+  });
+  // small pot on the big burner
+  cyl(stoveG,0.44,0.4,0.55,M.steel,-1.75,3.16,-2.62);
+  cyl(stoveG,0.46,0.46,0.09,M.metal,-1.75,3.47,-2.62);
+  sph(stoveG,0.11,M.black,-1.75,3.58,-2.62);
+  [-2.28,-1.22].forEach(x=>{const h=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.045,8,20),M.black);
+    h.position.set(x,3.25,-2.62);h.rotation.y=Math.PI/2;stoveG.add(h);});
+  // control knobs on cabinet front
+  [-1.75,-0.85].forEach(x=>{const k=cyl(stoveG,0.14,0.14,0.12,M.black,x,2.28,-1.08);k.rotation.x=Math.PI/2;});
+  for(let i=0;i<6;i++){
+    const puff=sph(stoveG,0.22,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,
+      transparent:true,opacity:0}),-1.75,3.8,-2.62);
+    puff.castShadow=false;puff.userData.noAudit=true;puff.userData.phase=i/6;
+    steamPuffs.push(puff);
+  }
+}
+regObs(stoveG,'stove');
+const stoveLabel=textSprite('2 BURNERS',0.95);stoveLabel.position.set(-1.3,5.1,-1.6);kitchen.add(stoveLabel);
+
+/* kulkas mini bawah counter (shot 5) */
+const fridgeG=new THREE.Group();kitchen.add(fridgeG);
+let fridgeDoor,fridgeGlow;
+{
+  // body shell (open front, contents behind the door)
+  box(fridgeG,0.14,2.42,2.2,M.white,0.77,1.28,-2.32);
+  box(fridgeG,0.14,2.42,2.2,M.white,2.23,1.28,-2.32);
+  box(fridgeG,1.6,0.16,2.2,M.white,1.5,2.42,-2.32);
+  box(fridgeG,1.6,0.2,2.2,M.white,1.5,0.12,-2.32);
+  box(fridgeG,1.6,2.42,0.14,M.white,1.5,1.28,-3.38);
+  fridgeGlow=box(fridgeG,1.32,2.1,0.06,new THREE.MeshStandardMaterial({color:0xeaf6ff,
+    emissive:0xbfe3ff,emissiveIntensity:0,roughness:.5}),1.5,1.28,-3.28);
+  fridgeGlow.castShadow=false;fridgeGlow.userData.noAudit=true;
+  // neat contents: shelves + jars/bottles/boxes
+  [0.62,1.28,1.94].forEach(y=>box(fridgeG,1.3,0.07,1.7,M.white,1.5,y,-2.2));
+  const items=[[1.05,0.95,0xe76f51],[1.45,0.95,0xf5b921],[1.9,0.95,0x2a9d8f],
+               [1.1,1.6,0x8ac926],[1.55,1.6,0xe4572e],[1.95,1.6,0x9b5de5],
+               [1.15,2.22,0xf5b921],[1.7,2.22,0xe76f51]];
+  items.forEach(p=>{cyl(fridgeG,0.16,0.16,0.52,mat(p[2],.5),p[0],p[1],-1.75);
+    cyl(fridgeG,0.17,0.17,0.08,M.white,p[0],p[1]+0.3,-1.75);});
+  box(fridgeG,0.5,0.42,0.4,mat(0x2a6f97,.6),1.95,2.2,-1.75);     // carton
+  // door, hinged at left edge
+  fridgeDoor=new THREE.Group();fridgeDoor.position.set(0.68,0,-1.18);fridgeG.add(fridgeDoor);
+  box(fridgeDoor,1.64,2.42,0.14,mat(0xe8ecec,.4),0.82,1.28,0);
+  box(fridgeDoor,1.4,2.15,0.05,mat(0xd4dee2,.5),0.82,1.28,-0.1);
+  cyl(fridgeDoor,0.05,0.05,0.9,M.metal,1.48,1.75,0.16);
+  box(fridgeDoor,0.7,0.5,0.04,M.teal,0.82,2.05,0.09);            // brand plate
+  // door bins (visible when open)
+  [0.75,1.45].forEach(y=>box(fridgeDoor,1.25,0.3,0.22,M.white,0.82,y,-0.24));
+}
+regObs(fridgeG,'fridge');
+const fridgeLabel=textSprite('MINI FRIDGE',0.95);fridgeLabel.position.set(0.85,4.35,-0.9);kitchen.add(fridgeLabel);
+
+/* pantry setinggi langit-langit, meluncur keluar (shot 1 + loop shot 9) */
+const pantry=new THREE.Group();kitchen.add(pantry);
+{
+  const frame=mat(0x8a5a33,.7),inner=mat(0xa9743f,.75);
+  // left side open (pull-out shelves read from the side); right side panel
+  box(pantry,0.16,7.7,0.18,frame,-0.92,3.85,-0.96);
+  box(pantry,0.16,7.7,0.18,frame,-0.92,3.85,0.96);
+  box(pantry,0.16,7.7,2.1,frame,0.92,3.85,0);
+  box(pantry,2.0,0.2,2.1,frame,0,7.62,0);                        // top
+  box(pantry,2.0,0.35,2.1,frame,0,0.18,0);                       // plinth
+  box(pantry,1.84,7.4,0.14,inner,0,3.85,-0.98);                  // back
+  box(pantry,2.04,7.7,0.14,frame,0,3.85,1.02).visible=false;     // (no front door: shelves open)
+  const jarCols=[0xe76f51,0xf5b921,0x2a9d8f,0x9b5de5,0xe4572e,0x8ac926,0x2a6f97,0xf4a259];
+  for(let s=0;s<5;s++){
+    const y=0.55+s*1.42;
+    box(pantry,1.76,0.12,1.9,M.woodLight,0,y,0);                 // shelf
+    for(let i=0;i<4;i++){
+      const x=-0.62+i*0.42,z=-0.55+((s+i)%2)*0.85;
+      const c=jarCols[Math.floor(rnd()*jarCols.length)];
+      if((s*4+i)%3===2){                                          // cereal box
+        box(pantry,0.34,0.85,0.22,mat(c,.7),x,y+0.5,z);
+        box(pantry,0.36,0.2,0.24,M.white,x,y+0.78,z);
+      }else{                                                      // jar / can
+        cyl(pantry,0.17,0.17,0.62,mat(c,.5),x,y+0.38,z);
+        cyl(pantry,0.18,0.18,0.09,M.woodDark,x,y+0.73,z);
+      }
+    }
+  }
+  // front frame rails + pull handle (reads as one tall unit)
+  box(pantry,0.2,7.7,0.16,frame,-0.95,3.85,1.0);
+  box(pantry,0.2,7.7,0.16,frame,0.95,3.85,1.0);
+  box(pantry,2.1,0.34,0.16,frame,0,7.55,1.0);
+  box(pantry,2.1,0.4,0.16,frame,0,0.22,1.0);
+  cyl(pantry,0.055,0.055,1.7,M.metal,0.72,3.9,1.16);
+  [-0.7,0.7].forEach(x=>{const w=cyl(pantry,0.22,0.22,0.14,M.black,x,0.22,0.85);w.rotation.z=Math.PI/2;});
+  pantry.position.set(4.95,0,-2.4);                              // in: z[-3.45,-1.35]
+  // fixed outer shell: hides the open side until the pantry slides out
+  const shell=new THREE.Group();kitchen.add(shell);
+  box(shell,0.16,7.95,2.35,M.cabinet,3.86,3.97,-2.38);
+  box(shell,0.16,7.95,2.35,M.cabinet,6.08,3.97,-2.38);
+  box(shell,2.38,0.22,2.35,M.cabinet,4.97,7.95,-2.38);
+  box(shell,2.38,0.5,0.16,M.cabinetDark,4.97,7.62,-1.24);
+  regObs(shell,'pantry-shell');
+}
+regObs(pantry,'pantry');
+const pantryLabel=textSprite('PULL-OUT PANTRY',0.8);pantryLabel.position.set(3.0,8.35,0.9);kitchen.add(pantryLabel);
+
+/* meja lipat dinding kiri + 2 kursi (shot 6) */
+const tablePivot=new THREE.Group();tablePivot.position.set(-6.32,2.5,2.3);kitchen.add(tablePivot);
+let tableLegs;
+{
+  const top=box(tablePivot,3.0,0.16,3.1,M.woodLight,1.5,0,0);
+  top.userData.tabletop=true;
+  box(tablePivot,3.0,0.1,0.16,M.woodDark,1.5,-0.12,1.48).userData.tabletop=true;
+  box(tablePivot,3.0,0.1,0.16,M.woodDark,1.5,-0.12,-1.48).userData.tabletop=true;
+  // plates + mugs ride the top (visible once down)
+  [[1.5,0.85],[1.5,-0.85]].forEach(p=>{
+    cyl(tablePivot,0.42,0.34,0.09,M.white,p[0],0.13,p[1]);
+    cyl(tablePivot,0.3,0.3,0.05,mat(0xf5b921,.6),p[0],0.19,p[1]);
+    cyl(tablePivot,0.17,0.14,0.34,mat(0xe76f51,.55),p[0]+0.75,0.25,p[1]);
+  });
+  tableLegs=new THREE.Group();tableLegs.position.set(2.8,-0.08,0);tablePivot.add(tableLegs);
+  [-1.05,1.05].forEach(z=>box(tableLegs,0.16,2.42,0.16,M.woodDark,0,-1.21,z).userData.tabletop=true);
+  box(tableLegs,0.14,0.14,2.3,M.woodDark,0,-2.3,0).userData.tabletop=true;
+}
+regObs(tablePivot,'table');
+function makeChair(x,z,ry){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;kitchen.add(g);
+  const seat=box(g,1.05,0.16,1.0,M.woodLight,0,1.2,0);seat.userData.seat=true;   // seat top y=1.28
+  const back=box(g,1.05,1.35,0.14,M.woodDark,0,1.95,-0.5);back.userData.seat=true;
+  box(g,0.85,0.5,0.08,M.teal,0,2.05,-0.42).userData.seat=true;                  // back cushion
+  [[-0.38,-0.34],[0.38,-0.34],[-0.38,0.34],[0.38,0.34]].forEach(p=>
+    box(g,0.14,1.2,0.14,M.woodDark,p[0],0.6,p[1]).userData.seat=true);
+  regObs(g,'chair');
+  return g;
+}
+makeChair(-4.7,-0.3,0);            // hero chair, faces +z (table)
+makeChair(-4.7,4.9,Math.PI);       // guest chair, faces -z (table)
+const tableLabel=textSprite('FOLD-DOWN TABLE',0.95);tableLabel.position.set(-3.6,5.2,2.3);kitchen.add(tableLabel);
+
+/* garis ukur 6 FT di lantai (shot 2) */
+const dimG=new THREE.Group();kitchen.add(dimG);
+let dimBar,dimTickL,dimTickR;
+{
+  const barGeo=new THREE.BoxGeometry(12.4,0.12,0.16);barGeo.translate(6.2,0,0);
+  dimBar=new THREE.Mesh(barGeo,M.teal);
+  dimBar.position.set(-6.2,0.14,5.55);dimBar.castShadow=false;dimBar.userData.noAudit=true;dimG.add(dimBar);
+  dimTickL=box(dimG,0.16,0.9,0.16,M.teal,-6.2,0.45,5.55);dimTickL.castShadow=false;dimTickL.userData.noAudit=true;
+  dimTickR=box(dimG,0.16,0.9,0.16,M.teal,6.2,0.45,5.55);dimTickR.castShadow=false;dimTickR.userData.noAudit=true;
+}
+const dimLabel=textSprite('6 FT',0.95);dimLabel.position.set(-3.7,1.55,5.55);kitchen.add(dimLabel);
+
+/* ikon pengorbanan: oven besar + dishwasher dicoret (shot 7) */
+const giveUpG=new THREE.Group();kitchen.add(giveUpG);
+const slashGroups=[];
+function giveUpIcon(cx,kind,label){
+  const g=new THREE.Group();g.position.set(cx,3.35,0.55);giveUpG.add(g);
+  box(g,2.5,3.3,0.18,M.white,0,0,-0.25);                          // backing card
+  if(kind==='oven'){
+    box(g,2.0,2.7,0.7,M.steel,0,-0.1,0.1);
+    box(g,1.7,1.5,0.08,M.black,0,-0.45,0.48);                     // oven window
+    box(g,1.8,0.14,0.14,M.metal,0,0.42,0.5);                      // handle
+    [-0.66,-0.22,0.22,0.66].forEach(x=>{const k=cyl(g,0.13,0.13,0.12,M.black,x,0.95,0.48);k.rotation.x=Math.PI/2;});
+    [-0.45,0.45].forEach(x=>cyl(g,0.3,0.3,0.06,M.black,x,1.32,0.1));
+  }else{
+    box(g,2.0,2.7,0.7,mat(0xdfe3e6,.4),0,-0.1,0.1);
+    box(g,1.8,0.55,0.08,M.steel,0,0.95,0.48);                     // control panel
+    [-0.6,-0.2,0.2,0.6].forEach(x=>sph(g,0.09,M.teal,x,0.95,0.55,1,1,0.5));
+    box(g,1.5,0.12,0.12,M.metal,0,0.55,0.5);                      // handle
+    box(g,1.7,0.06,0.05,M.metal,0,-0.9,0.47);
+  }
+  const slash=new THREE.Group();slash.position.set(0,-0.05,0.72);g.add(slash);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.32,0.11,10,48),M.red);
+  ring.castShadow=false;slash.add(ring);
+  const bar=box(slash,3.5,0.24,0.1,M.red,0,0,0);bar.rotation.z=-0.72;bar.castShadow=false;
+  slashGroups.push(slash);
+  const lab=textSprite(label,0.8,'rgba(23,48,58,.92)');
+  lab.position.set(cx,1.35,0.9);giveUpG.add(lab);
+  return g;
+}
+giveUpIcon(-0.7,'oven','BIG OVEN');
+giveUpIcon(2.3,'dishwasher','DISHWASHER');
+regObs(giveUpG,'giveup-icons');
+
+/* ================= karakter GLB teen16 (klip asli, kit Ide 13) ================= */
+const gltf=await new GLTFLoader().loadAsync('./assets/karakter.glb');
+function prepChar(model,variant){
+  model.traverse(o=>{
+    if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      const cloned=mats.map(m=>{const c=m.clone();
+        const n=c.name;
+        /* pipi pink dihilangkan: blush -> warna kulit */
+        if(n==='blush'||n==='blush_shade')c.color.set(variant?0x8d5524:0xffb47c);
+        /* mulut tertutup: tongue -> warna mulut */
+        if(n==='tongue'||n==='tongue_shade')c.color.set(0x7a1f1c);
+        if(variant){
+          if(n==='skin')c.color.set(0x8d5524);
+          if(n==='skin_shade')c.color.set(0x6f3f1a);
+          if(n.startsWith('hoodie'))c.color.set(n.includes('shade')?0x0b5a54:0x12877c);
+          if(n.startsWith('pants'))c.color.set(n.includes('shade')?0x8a3f20:0xb5542d);
+          if(n.startsWith('hair'))c.color.set(0x14100c);
+        }
+        return c;});
+      o.material=cloned.length===1?cloned[0]:cloned;
+    }});
+}
+function makeChar(variant,scale){
+  const model=SkeletonUtils.clone(gltf.scene);prepChar(model,variant);
+  const wrap=new THREE.Group();wrap.add(model);wrap.scale.setScalar(scale);
+  wrap.rotation.order='YXZ';scene.add(wrap);
+  const mixer=new THREE.AnimationMixer(model);
+  const actions={};gltf.animations.forEach(c=>{actions[c.name]=mixer.clipAction(c);});
+  const bones={},rest={};
+  model.traverse(o=>{if(o.isBone){bones[o.name]=o;rest[o.name]={p:o.position.clone(),q:o.quaternion.clone()};}});
+  return {wrap,model,mixer,actions,bones,rest,scale,name:variant?'guest':'hero'};
+}
+const hero=makeChar(false,2.7);    // hoodie ungu, kulit terang
+const guest=makeChar(true,2.48);   // varian: hoodie teal, kulit lebih gelap, celana karat
+const chars=[hero,guest];
+
+/* jadwal per karakter:
+   [a,b,clip,ct0,loop,crouchA,crouchB,x1,z1,x2,z2,ryA,ryB,sitA,sitB,armTable] */
+const SCHED={
+hero:[
+ [T[0],T[1],'Point',0.15,false,0,0, 0.9,1.8,0.9,1.8, 0.33,0.33, 0,0,0],              // hook: tunjuk pantry
+ [T[1],T[2],'Point',0.15,false,0,0, -1.9,1.5,-1.9,1.5, -0.4,-0.4, 0,0,0],          // ukur: tunjuk dinding
+ [T[2],T[3],'Point',0.15,false,0,0, -5.3,0.9,-5.3,0.9, 1.18,1.18, 0,0,0],          // sink
+ [T[3],T[4],'Point',0.15,false,0,0, -3.3,0.9,-3.3,0.9, 1.01,1.01, 0,0,0],          // burners
+ [T[4],T[5],'Point',0.15,false,0.4,0.4, -0.9,2.0,-0.9,2.0, 0.93,0.93, 0,0,0],      // fridge (jongkok)
+ [T[5],T[5]+0.7,'Idle',0.4,true,0,0, -2.75,0.0,-2.75,0.0, 0.35,0.35, 0,0,0],   // meja turun, berdiri
+ [T[5]+0.7,T[5]+1.9,'Idle',0.4,true,0,0, -2.75,0.0,-4.7,-0.3, 0.35,0, 0,1,1],   // duduk
+ [T[5]+1.9,T[6],'Talk',0.3,true,0,0, -4.7,-0.3,-4.7,-0.3, 0,0, 1,1,1],           // duduk bicara
+ [T[6],T[7],'Point',0.15,false,0,0, -2.45,3.5,-2.45,3.5, 0.95,0.95, 0,0,0],            // ikon coret
+ [T[7],T[8],'Point',0.15,false,0,0, -1.7,2.7,-1.7,2.7, -0.5,-0.5, 0,0,0],            // budget
+ [T[8],DUR,'Wave',0.3,true,0,0, 0.7,2.5,0.7,2.5, 0.1,0.1, 0,0,0],                  // penutup
+],
+guest:[
+ [T[0],T[1],'Think',0.4,true,0,0, -2.3,2.0,-2.3,2.0, 0.55,0.55, 0,0,0],
+ [T[1],T[2],'Nod',0.1,true,0,0, 2.3,1.7,2.3,1.7, -0.35,-0.35, 0,0,0],
+ [T[2],T[3],'Think',0.4,true,0,0, -0.2,1.8,-0.2,1.8, -0.45,-0.45, 0,0,0],
+ [T[3],T[4],'Nod',0.1,true,0,0, 1.85,2.0,1.85,2.0, -0.4,-0.4, 0,0,0],
+ [T[4],T[5],'Think',0.4,true,0,0, 3.4,2.6,3.4,2.6, -0.5,-0.5, 0,0,0],
+ [T[5],T[5]+0.7,'Idle',0.4,true,0,0, -2.7,4.5,-2.7,4.5, -0.35,-0.35, 0,0,0],
+ [T[5]+0.7,T[5]+1.9,'Idle',0.4,true,0,0, -2.7,4.5,-4.7,4.9, -0.35,Math.PI, 0,1,1],
+ [T[5]+1.9,T[6],'Nod',0.1,true,0,0, -4.7,4.9,-4.7,4.9, Math.PI,Math.PI, 1,1,1],
+ [T[6],T[7],'ShakeHead',0.1,true,0,0, 4.15,3.9,4.15,3.9, -0.55,-0.55, 0,0,0],
+ [T[7],T[8],'Nod',0.1,true,0,0, 2.9,3.1,2.9,3.1, -0.3,-0.3, 0,0,0],
+ [T[8],DUR,'Wave',0.9,true,0,0, -2.3,3.7,-2.3,3.7, -0.15,-0.15, 0,0,0],
+]};
+function segAt(sched,t){
+  for(let i=0;i<sched.length;i++)if(t<sched[i][1]||i===sched.length-1)return i;
+  return sched.length-1;
+}
+const _qx=a=>new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),a);
+const _qy=a=>new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),a);
+function poseChar(ch,t){
+  const sched=SCHED[ch.name];
+  const i=segAt(sched,t),s=sched[i];
+  const u=clamp((t-s[0])/Math.max(0.001,s[1]-s[0]),0,1);
+  Object.values(ch.actions).forEach(a=>{a.enabled=false;a.setEffectiveWeight(0);});
+  const applyClip=(segDef,weight,tt)=>{
+    const act=ch.actions[segDef[2]];if(!act||weight<=0.001)return;
+    const dur=act.getClip().duration;
+    let ct=segDef[3]+(tt-segDef[0]);
+    ct=segDef[4]?((ct%dur)+dur)%dur:clamp(ct,0,dur-0.001);
+    if(segDef[2]==='Point')ct=Math.min(ct,0.8); // tahan pose menunjuk
+    act.enabled=true;act.setEffectiveWeight(weight);act.play();act.time=ct;
+  };
+  let wPrev=0;
+  if(i>0&&t-s[0]<0.3&&sched[i-1][2]!==s[2])wPrev=1-smooth((t-s[0])/0.3);
+  applyClip(s,1-wPrev,t);
+  if(wPrev>0)applyClip(sched[i-1],wPrev,t);
+  /* restore rest pose dulu agar offset prosedural tidak terakumulasi antar-seek */
+  Object.entries(ch.bones).forEach(([n,b])=>{b.position.copy(ch.rest[n].p);b.quaternion.copy(ch.rest[n].q);});
+  /* paksa PropertyMixer menulis ulang: deteksi perubahan accu0/accu1 three.js
+     akan melewatkan setValue bila pose sama dengan 2 update lalu (mis. klip
+     Point ditahan), meninggalkan tulang di rest pose di atas */
+  ch.mixer._bindings.forEach(b=>{b.buffer[b.valueSize]=999;b.buffer[b.valueSize*2]=999;});
+  ch.mixer.update(0);
+  const x=lerp(s[7],s[9],smooth(u)),z=lerp(s[8],s[10],smooth(u));
+  let dr=s[12]-s[11];while(dr>Math.PI)dr-=2*Math.PI;while(dr<-Math.PI)dr+=2*Math.PI;
+  const ry=s[11]+dr*smooth(u);
+  const crouch=lerp(s[5],s[6],smooth(u));
+  const sit=lerp(s[13],s[14],smooth(u));
+  ch.wrap.position.set(x,-sit*ch.scale*0.30,z);
+  ch.wrap.rotation.y=ry;
+  const b=ch.bones;
+  if(crouch>0.001){
+    b.Hips.position.y-=crouch*0.30;
+    b.Hips.position.z-=crouch*0.16;
+    ['Left','Right'].forEach(side=>{
+      b[side+'UpLeg'].quaternion.multiply(_qx(-crouch*1.35));
+      b[side+'Leg'].quaternion.multiply(_qx(crouch*1.95));
+      b[side+'Foot'].quaternion.multiply(_qx(-crouch*0.60));
+    });
+    b.Spine.quaternion.multiply(_qx(crouch*0.38));
+    b.Spine1.quaternion.multiply(_qx(crouch*0.22));
+    b.Head.quaternion.multiply(_qx(-crouch*0.30));
+  }
+  if(sit>0.001){
+    /* duduk: paha horizontal ke depan, betis vertikal, kaki menapak lantai,
+       pinggul turun ke dudukan kursi (wrap.y), lengan ke meja bila armTable */
+    ['Left','Right'].forEach(side=>{
+      b[side+'UpLeg'].quaternion.multiply(_qx(-sit*1.48));
+      b[side+'Leg'].quaternion.multiply(_qx(sit*1.48));
+      b[side+'Foot'].quaternion.multiply(_qx(-sit*0.06));
+    });
+    b.Spine.quaternion.multiply(_qx(sit*0.10));
+    if(s[15]){
+      ['Left','Right'].forEach(side=>{
+        b[side+'Arm'].quaternion.multiply(_qx(-sit*1.0));
+        b[side+'ForeArm'].quaternion.multiply(_qx(-sit*0.25));
+      });
+    }
+  }
+  ch.wrap.visible=true;
+}
+
+/* ================= kamera (cut antar-shot) ================= */
+const CAMKEYS=[
+ [T[0],      [-1.5,5.2,20.6],[0.6,3.2,-1.2]],
+ [T[1]-0.01, [-0.5,5.4,19.9],[0.8,3.2,-1.2]],
+ [T[1],      [0,7.9,25.4],[0,2.7,-0.6]],
+ [T[2]-0.01, [0.9,7.6,24.8],[0,2.7,-0.6]],
+ [T[2],      [-1.9,6.0,14.4],[-4.0,2.6,-2.3]],
+ [T[3]-0.01, [-1.6,5.8,14.0],[-4.0,2.6,-2.3]],
+ [T[3],      [-0.4,5.5,13.6],[-1.2,2.8,-2.2]],
+ [T[4]-0.01, [0,5.3,13.2],[-1.2,2.8,-2.2]],
+ [T[4],      [2.4,4.7,14.2],[1.4,1.9,-1.8]],
+ [T[5]-0.01, [2.1,4.5,13.8],[1.4,1.9,-1.8]],
+ [T[5],      [1.3,6.7,18.4],[-3.2,2.5,1.3]],
+ [T[6]-0.01, [0.9,6.5,17.9],[-3.2,2.5,1.3]],
+ [T[6],      [0.5,6.1,20.2],[0.2,3.1,-0.6]],
+ [T[7]-0.01, [0.9,5.9,19.8],[0.2,3.1,-0.6]],
+ [T[7],      [-0.4,5.8,19.6],[0.4,3.2,-0.8]],
+ [T[8]-0.01, [0.2,5.6,19.2],[0.4,3.2,-0.8]],
+ [T[8],      [-1.2,5.2,19.6],[0.6,3.1,-1.0]],
+ [DUR,       [-0.6,5.0,19.0],[0.6,3.1,-1.0]],
+];
+function sampleCam(t){
+  if(t<=CAMKEYS[0][0])return CAMKEYS[0];
+  for(let i=1;i<CAMKEYS.length;i++){
+    if(t<=CAMKEYS[i][0]){
+      const a=CAMKEYS[i-1],b=CAMKEYS[i];
+      if(b[0]-a[0]<0.02)return b;
+      const u=smooth((t-a[0])/(b[0]-a[0]));
+      return [t,
+        [lerp(a[1][0],b[1][0],u),lerp(a[1][1],b[1][1],u),lerp(a[1][2],b[1][2],u)],
+        [lerp(a[2][0],b[2][0],u),lerp(a[2][1],b[2][1],u),lerp(a[2][2],b[2][2],u)]];
+    }
+  }
+  return CAMKEYS[CAMKEYS.length-1];
+}
+
+/* ================= overlay (DOM + capture, gaya Ide 13) ================= */
+const CARDS=[
+ null,
+ ['THE SIZE','1. Six feet, wall to wall'],
+ ['FUNCTION ONE','2. A sink under a board'],
+ ['FUNCTION TWO','3. Two burners only'],
+ ['FUNCTION THREE','4. Fridge under the counter'],
+ ['FUNCTION FOUR','5. A table in the wall'],
+ ['THE TRADE-OFF','6. What you give up'],
+ ['EXAMPLE BUDGET','7. What it might cost'],
+ null,
+];
+function fmt$(v){return '$'+Math.round(v).toLocaleString('en-US');}
+function overlayState(t){
+  const shot=shotAt(t);
+  const st={shot,headline:null,subline:'',card:CARDS[shot],bigpill:'',planning:false};
+  if(shot===0){
+    st.headline=[['A FULL','hlw'],['KITCHEN.','hlw'],['SIX FEET.','hl']];
+    st.subline='WATCH THE PANTRY';
+  }else if(shot===8){
+    st.headline=[['COULD YOU','hlw'],['COOK HERE?','hl']];
+    st.subline='EVERY SINGLE DAY?';
+  }
+  if(shot===1){
+    const u=easeOut(seg(t,T[1]+0.45,T[2]-0.75));
+    st.bigpill=(u*6).toFixed(1)+' FT';
+  }
+  if(shot===7){
+    st.planning=true;
+    const u=easeOut(seg(t,T[7]+0.8,T[8]-0.8));
+    st.bigpill=fmt$(u*8000)+'–'+fmt$(u*15000);
+  }
+  return st;
+}
+const el=id=>document.getElementById(id);
+const cardEl=el('card'),headlineEl=el('headline'),sublineEl=el('subline');
+let lastOverlayKey='';
+function updateDOM(t){
+  const st=overlayState(t);
+  const key=JSON.stringify(st);
+  if(key===lastOverlayKey)return;lastOverlayKey=key;
+  if(st.headline){
+    headlineEl.style.display='block';
+    headlineEl.style.fontSize=st.shot===0?'84px':'92px';
+    headlineEl.innerHTML=st.headline.map(l=>`<span class='${l[1]}'>${l[0]}</span>`).join('<br>');
+    cardEl.style.display='none';
+  }else{
+    headlineEl.style.display='none';cardEl.style.display='block';
+    cardEl.querySelector('.kicker').textContent=st.card[0];
+    cardEl.querySelector('.title').textContent=st.card[1];
+  }
+  sublineEl.textContent=st.subline;sublineEl.style.display=st.subline?'block':'none';
+  sublineEl.style.top=st.shot===0?'408px':'340px';
+  el('bigpill').textContent=st.bigpill;el('bigpill').style.display=st.bigpill?'block':'none';
+  el('planning').style.display=st.planning?'block':'none';
+}
+
+/* ================= renderAt ================= */
+function labelPop(sprite,t,a,b){
+  const u=seg(t,a,a+0.45)*(1-seg(t,b-0.35,b));
+  sprite.visible=u>0.02;
+  sprite.material.opacity=u;
+  const base=sprite.userData.baseScale||(sprite.userData.baseScale=sprite.scale.clone());
+  const s=0.7+0.3*easeOut(u);
+  sprite.scale.set(base.x*s,base.y*s,1);
+}
+function renderAt(tRaw){
+  const t=clamp(tRaw,0,DUR-0.001);
+  const shot=shotAt(t);
+  const cam=sampleCam(t);
+  camera.position.set(cam[1][0],cam[1][1],cam[1][2]);
+  camera.lookAt(cam[2][0],cam[2][1],cam[2][2]);
+
+  /* pantry: keluar penuh di detik pertama, masuk lagi penutup (loop) */
+  let pantryOut=seg(t,T[0]+0.15,T[0]+1.5);
+  if(shot===8)pantryOut=1-seg(t,T[8]+0.3,T[8]+1.9);
+  pantry.position.z=lerp(-2.4,0.4,pantryOut);
+  labelPop(pantryLabel,t,T[0]+1.3,T[1]);
+
+  /* shot 2: dinding menyala + garis ukur count-up 0→6 FT */
+  const glow=shot===1?seg(t,T[1]+0.3,T[1]+1.1)*(0.75+0.25*Math.sin(t*4)):0;
+  glowL.material.opacity=glow*0.62;glowR.material.opacity=glow*0.62;
+  const dimU=shot===1?easeOut(seg(t,T[1]+0.45,T[2]-0.75)):0;
+  dimG.visible=shot===1;
+  dimBar.scale.x=Math.max(0.001,dimU);
+  dimTickR.position.x=lerp(-6.2,6.2,dimU);
+  labelPop(dimLabel,t,T[1]+0.5,T[2]);
+
+  /* shot 3: penutup sink terangkat jadi talenan + keran menyala sebentar */
+  const coverU=seg(t,T[2]+0.25,T[2]+1.05);
+  sinkCover.rotation.x=-coverU*1.78;
+  const waterU=shot===2?seg(t,T[2]+1.05,T[2]+1.3)*(1-seg(t,T[2]+1.55,T[2]+1.74)):0;
+  waterStream.material.opacity=waterU*0.85;
+  waterSplash.material.opacity=waterU*0.8;
+  waterSplash.scale.setScalar(1+Math.sin(t*18)*0.12*waterU);
+  labelPop(sinkLabel,t,T[2]+0.9,T[3]);
+
+  /* shot 4: tungku menyala + uap panci */
+  const burnerU=shot===3?seg(t,T[3]+0.3,T[3]+1.0):(shot>3?0.25:0);
+  burnerMats.forEach(m=>m.emissiveIntensity=burnerU*(1.6+0.35*Math.sin(t*7)));
+  stoveLight.intensity=burnerU*14;
+  steamPuffs.forEach(p=>{
+    const cyc=((t*0.45)+p.userData.phase)%1;
+    p.position.set(-1.75+Math.sin((t+p.userData.phase*6)*2.2)*0.14*cyc,3.75+cyc*1.15,-2.62);
+    const s=0.55+cyc*1.5;p.scale.set(s,s*0.8,s);
+    p.material.opacity=burnerU*Math.sin(cyc*Math.PI)*0.5;
+  });
+  labelPop(stoveLabel,t,T[3]+0.7,T[4]);
+
+  /* shot 5: kulkas mini terbuka, isi rapi menyala; tutup awal shot 6 */
+  let fridgeU=seg(t,T[4]+0.25,T[4]+1.1);
+  if(shot>=5)fridgeU=1-seg(t,T[5]+0.15,T[5]+0.95);
+  fridgeDoor.rotation.y=-fridgeU*1.95;
+  fridgeGlow.material.emissiveIntensity=fridgeU*0.25;
+  fridgeLight.intensity=fridgeU*3.5;
+  labelPop(fridgeLabel,t,T[4]+0.85,T[5]);
+
+  /* shot 6: meja lipat turun dari dinding, kaki membuka */
+  const tableU=seg(t,T[5]+0.15,T[5]+0.95);
+  tablePivot.rotation.z=lerp(1.52,0,tableU);
+  tableLegs.rotation.z=lerp(1.45,0,seg(t,T[5]+0.6,T[5]+1.2));
+  labelPop(tableLabel,t,T[5]+1.0,T[6]);
+
+  /* shot 7: ikon oven + dishwasher dicoret lembut */
+  const iconU=shot===6?seg(t,T[6]+0.35,T[6]+1.15):0;
+  giveUpG.visible=iconU>0.02;
+  if(giveUpG.visible){
+    const s=0.75+0.25*easeOut(iconU);
+    giveUpG.scale.setScalar(s);
+    giveUpG.position.y=(1-s)*-3.35+Math.sin(t*2.2)*0.05;
+    slashGroups.forEach((sl,i)=>{
+      const su=seg(t,T[6]+1.2+i*0.55,T[6]+1.85+i*0.55);
+      sl.scale.setScalar(Math.max(0.001,easeOut(su)*(1+0.04*Math.sin(t*4+i))));
+      sl.visible=su>0.02;
+    });
+  }
+
+  poseChar(hero,t);
+  poseChar(guest,t);
+  updateDOM(t);
+  if(!window.__noRender)renderer.render(scene,camera);
+}
+
+/* ================= audit tabrakan numerik (kit Ide 13) =================
+   Bola per bagian tubuh vs OBB obstacle. Whitelist kontak wajar saja:
+   lantai (userData.floor), duduk di kursi (userData.seat vs torso/kaki),
+   tangan/lengan bawah di atas meja (userData.tabletop). */
+const _v=new THREE.Vector3(),_inv=new THREE.Matrix4(),_clamped=new THREE.Vector3();
+const BONE_R={Hips:0.72,Spine:0.72,Spine1:0.74,Spine2:0.74,Neck:0.4,Head:0.62,
+  LeftShoulder:0.4,RightShoulder:0.4,LeftArm:0.34,RightArm:0.34,
+  LeftForeArm:0.3,RightForeArm:0.3,LeftHand:0.3,RightHand:0.3,
+  LeftUpLeg:0.42,RightUpLeg:0.42,LeftLeg:0.38,RightLeg:0.38,
+  LeftFoot:0.36,RightFoot:0.36};
+const SEAT_OK=new Set(['Hips','Spine','Spine1','Spine2','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftHand','RightHand','LeftForeArm','RightForeArm','LeftFoot','RightFoot']);
+const TABLE_OK=new Set(['LeftHand','RightHand','LeftForeArm','RightForeArm','LeftFoot','RightFoot']);
+function auditAt(t){
+  renderAt(t);
+  scene.updateMatrixWorld(true);
+  const hits=[];
+  const spheres={};
+  chars.forEach(ch=>{
+    spheres[ch.name]=Object.entries(BONE_R).map(([n,r])=>{
+      const p=ch.bones[n].getWorldPosition(new THREE.Vector3());
+      return {part:n,p,r:r*(ch.wrap.scale.x/2.7)};
+    });
+  });
+  chars.forEach(ch=>{
+    spheres[ch.name].forEach(sp=>{
+      OBSTACLES.forEach(ob=>{
+        if(ob.mesh.userData.floor)return;
+        if(ob.mesh.userData.seat&&SEAT_OK.has(sp.part))return;
+        if(ob.mesh.userData.tabletop&&TABLE_OK.has(sp.part))return;
+        /* obstacle tak terlihat (ikon shot lain, meja terlipat jauh) tetap diuji
+           dari posisi aslinya; ikon hanya aktif shot 7 */
+        if(ob.name==='giveup-icons'&&shotAt(clamp(t,0,DUR-0.001))!==6)return;
+        const geo=ob.mesh.geometry;
+        if(!geo.boundingBox)geo.computeBoundingBox();
+        _inv.copy(ob.mesh.matrixWorld).invert();
+        _v.copy(sp.p).applyMatrix4(_inv);
+        _clamped.copy(_v).clamp(geo.boundingBox.min,geo.boundingBox.max);
+        const scale=ob.mesh.getWorldScale(new THREE.Vector3());
+        const dLocal=_v.distanceTo(_clamped);
+        const dist=dLocal*Math.min(scale.x,scale.y,scale.z);
+        const inside=dLocal<1e-6;
+        if(inside||dist<sp.r-0.03){
+          hits.push({t:+t.toFixed(2),person:ch.name,obs:ob.name,part:sp.part,
+            depth:+(inside?sp.r:sp.r-dist).toFixed(3),
+            at:sp.p.toArray().map(v=>+v.toFixed(2)),
+            obsAt:ob.mesh.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(2))});
+        }
+      });
+    });
+  });
+  spheres.hero.forEach(a=>{spheres.guest.forEach(b=>{
+    const d=a.p.distanceTo(b.p);
+    if(d<a.r+b.r-0.03)hits.push({t:+t.toFixed(2),person:'hero',obs:'guest',
+      part:a.part+'/'+b.part,depth:+(a.r+b.r-d).toFixed(3)});
+  });});
+  return hits;
+}
+window.__auditAt=auditAt;
+
+/* ================= capture overlay (kit Ide 13) ================= */
+const capCanvas=document.createElement('canvas');capCanvas.width=VW;capCanvas.height=VH;
+const capCtx=capCanvas.getContext('2d');
+function roundRectPath(g,x,y,w,h,r){
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+function pill(g,x,y,text,font,bg,fg,padX=18,padY=10){
+  g.font=font;const w=g.measureText(text).width+padX*2;
+  const h=parseInt(font.match(/(\d+)px/)[1])+padY*2;
+  g.fillStyle=bg;roundRectPath(g,x,y,w,h,14);g.fill();
+  g.fillStyle=fg;g.textAlign='left';g.fillText(text,x+padX,y+h-padY-4);
+  return {w,h};
+}
+function drawOverlay(g,t){
+  const st=overlayState(t);
+  g.textBaseline='alphabetic';
+  g.font='900 25px Nunito, sans-serif';
+  const bw=252,bh=76,bx=1080-36-bw,by=40;
+  g.fillStyle='#0f766e';roundRectPath(g,bx,by,bw,bh,16);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';
+  g.fillText('HOW AMERICAN',bx+bw/2,by+32);g.fillText('HOMES WORK',bx+bw/2,by+62);
+  /* Animated concept: selalu tampil di pojok */
+  g.font='800 30px Nunito, sans-serif';
+  const cw=g.measureText('Animated concept').width+24;
+  g.fillStyle='rgba(255,255,255,.88)';roundRectPath(g,1080-36-cw,132,cw,46,10);g.fill();
+  g.fillStyle='#43565f';g.textAlign='left';g.fillText('Animated concept',1080-36-cw+12,132+34);
+  if(st.headline){
+    const fs=st.shot===0?84:92;
+    g.textAlign='left';
+    st.headline.forEach((line,i)=>{
+      g.font=`900 ${fs}px Nunito, sans-serif`;
+      const w=g.measureText(line[0]).width+36;
+      const y=118+i*(fs+8);
+      g.fillStyle=line[1]==='hl'?'#0f766e':'rgba(255,255,255,.93)';
+      roundRectPath(g,40,y,w,fs+14,14);g.fill();
+      g.fillStyle=line[1]==='hl'?'#fff':'#17303a';
+      g.fillText(line[0],58,y+fs-12);
+    });
+    if(st.subline)pill(g,52,st.shot===0?408:340,st.subline,'900 44px Nunito, sans-serif','rgba(255,255,255,.92)','#0f766e',14,8);
+  }else{
+    g.font='900 52px Nunito, sans-serif';
+    const words=st.card[1].split(' ');const lines=[];let cur='';
+    words.forEach(w=>{const test=cur?cur+' '+w:w;
+      if(g.measureText(test).width>560&&cur){lines.push(cur);cur=w;}else cur=test;});
+    if(cur)lines.push(cur);
+    const cardH=64+lines.length*56+18;
+    g.fillStyle='rgba(255,255,255,.96)';
+    g.shadowColor='rgba(30,40,50,.22)';g.shadowBlur=22;g.shadowOffsetY=6;
+    roundRectPath(g,36,44,660,cardH,22);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.textAlign='left';
+    g.font='900 26px Nunito, sans-serif';g.fillStyle='#0f766e';
+    g.fillText(st.card[0],64,44+42);
+    g.font='900 52px Nunito, sans-serif';g.fillStyle='#1c2b33';
+    lines.forEach((ln,i)=>g.fillText(ln,64,44+64+52+i*56));
+  }
+  if(st.bigpill){
+    g.font='900 72px Nunito, sans-serif';
+    const w=g.measureText(st.bigpill).width+80;
+    g.fillStyle='#0f766e';roundRectPath(g,(1080-w)/2,1230,w,118,26);g.fill();
+    g.fillStyle='#fff';g.textAlign='center';g.fillText(st.bigpill,540,1230+86);
+  }
+  if(st.planning){
+    g.font='900 36px Nunito, sans-serif';
+    const txt='EXAMPLE BUDGET — PLANNING RANGE, NOT A QUOTE';
+    const w=g.measureText(txt).width+56;
+    g.fillStyle='#17303a';roundRectPath(g,(1080-w)/2,1395,w,72,16);g.fill();
+    g.fillStyle='#fff';g.textAlign='center';
+    g.fillText(txt,540,1395+50);
+  }
+}
+window.__capture=function(t){
+  renderAt(t);
+  capCtx.setTransform(VW/1080,0,0,VW/1080,0,0);
+  capCtx.drawImage(canvas,0,0,1080,1920);
+  drawOverlay(capCtx,t);
+  return capCanvas.toDataURL('image/jpeg',0.92);
+};
+window.__seek=renderAt;window.__scene=scene;window.__chars=chars;window.__DUR=DUR;
+window.addEventListener('hf-seek',e=>{renderAt(e.detail.time);});
+const tl=gsap.timeline({paused:true});
+tl.to({},{duration:DUR},0);
+window.__timelines=window.__timelines||{};window.__timelines.main=tl;
+renderAt(0);
+window.__ready=true;
+</script>
+</body></html>
