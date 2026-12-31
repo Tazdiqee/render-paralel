@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-Black.woff2') format('woff2');font-weight:900}
+@font-face{font-family:'Nunito';src:url('assets/fonts/Nunito-ExtraBold.woff2') format('woff2');font-weight:800}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e9e7e2}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:'Nunito',sans-serif;background:#e9e7e2}
+#stage{position:absolute;inset:0;width:1920px;height:1080px}
+#badge{position:absolute;top:34px;right:40px;background:#0f766e;color:#fff;font-weight:900;font-size:25px;letter-spacing:1.5px;padding:12px 20px;border-radius:16px;text-align:center;line-height:1.15;box-shadow:0 4px 14px rgba(30,40,50,.25)}
+#card{position:absolute;top:34px;left:40px;width:820px;background:rgba(255,255,255,.96);border-radius:22px;padding:20px 28px 22px;box-shadow:0 6px 22px rgba(30,40,50,.22)}
+#card .kicker{color:#0f766e;font-weight:900;font-size:26px;letter-spacing:2.5px}
+#card .title{color:#1c2b33;font-weight:900;font-size:46px;line-height:1.08;margin-top:4px}
+#headline{position:absolute;top:56px;left:56px;width:80%;color:#17303a;font-weight:900;font-size:98px;line-height:1.05;text-shadow:0 3px 0 rgba(255,255,255,.85),0 0 22px rgba(255,255,255,.75)}
+#headline .hl{background:#b91c2e;color:#fff;padding:2px 18px;border-radius:14px}
+#subline{position:absolute;top:322px;left:48px;color:#0f766e;font-weight:900;font-size:50px;line-height:1.12;background:rgba(255,255,255,.92);padding:8px 22px;border-radius:16px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#concept{position:absolute;top:404px;left:60px;color:#40545e;font-weight:900;font-size:36px;background:rgba(255,255,255,.88);padding:6px 18px;border-radius:14px}
+#subtitle{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:1560px;width:max-content;background:rgba(15,35,45,.88);color:#fff;font-weight:800;font-size:40px;line-height:1.2;padding:16px 34px;border-radius:32px;text-align:center;white-space:normal}
+#bignum{position:absolute;top:230px;left:40px;background:#b91c2e;color:#fff;font-weight:900;font-size:80px;line-height:1;padding:20px 32px;border-radius:24px;box-shadow:0 8px 26px rgba(30,40,50,.30);display:none;letter-spacing:.5px}
+#example{position:absolute;left:40px;bottom:112px;background:rgba(255,255,255,.94);color:#8a4b12;font-weight:900;font-size:27px;padding:10px 18px;border-radius:999px;box-shadow:0 4px 14px rgba(30,40,50,.18)}
+#source{position:absolute;right:40px;top:126px;background:rgba(255,255,255,.90);color:#40545e;font-weight:800;font-size:25px;padding:9px 16px;border-radius:999px;white-space:nowrap}
+#legend{position:absolute;right:40px;bottom:176px;background:rgba(255,255,255,.94);color:#33454f;font-weight:800;font-size:25px;line-height:1.5;padding:12px 20px;border-radius:18px;box-shadow:0 4px 14px rgba(30,40,50,.18);display:none}
+#legend .dot{display:inline-block;width:20px;height:20px;border-radius:50%;margin-right:10px;vertical-align:-3px}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 62%,rgba(60,70,80,.16) 100%)}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="664.87" data-width="1920" data-height="1080" data-fps="30">
+<canvas id="stage" width="1920" height="1080"></canvas>
+<div id="vignette"></div>
+<div id="badge">HOW AMERICAN<br>HOMES WORK</div>
+<div id="card"><div class="kicker"></div><div class="title"></div></div>
+<div id="headline"></div><div id="bignum"></div><div id="subline"></div><div id="concept"></div>
+<div id="example">Animated example — not financial advice</div><div id="source"></div>
+<div id="legend"></div>
+<div id="subtitle"></div>
+</div>
+<script src="./assets/gsap.min.js"></script>
+<script type="module">
+import * as THREE from './assets/three.module.js';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import * as SkeletonUtils from './assets/SkeletonUtils.js';
+
+/* ================================================================
+   VIDEO 03 — "The $21,400 Bill Every American Homeowner Pays"
+   Format: engineering cutaway documentary. Satu aset rumah cutaway
+   berlapis REUSABLE (sistem colour-coded) + kegagalan mahal aksen
+   MERAH + counter biaya. Warna sistem konsisten antar-act:
+   air bersih BIRU · sewer COKELAT · power KUNING · panas ORANYE-
+   MERAH · udara dingin CYAN · titik gagal MERAH menyala.
+   Semua visual fungsi murni dari t (deterministik, PRNG ber-seed).
+   ================================================================ */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+const seg=(t,a,b)=>smooth((t-a)/(b-a));
+const pulse=(t,f=2.4)=>0.5+0.5*Math.sin(t*f*Math.PI*2);
+let seed=20261231; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+
+/* ===== timing: design-time 750 dtk, VO asli 664.87 dtk (11:05).
+   BOUNDS = batas act dari durasi VO Iapetus terukur per act
+   (42.76,45.42,77.60,61.84,51.91,54.51,60.58,82.07,52.32,
+   46.64,45.73,43.49); DESIGN tetap, visual/subtitle/count-up
+   ikut ter-warp ke BOUNDS. ===== */
+const DUR=664.87;
+const DESIGN=[0,45,95,185,255,320,385,440,520,585,650,705,750];
+const BOUNDS=[0,42.76,88.18,165.78,227.62,279.53,334.04,394.62,476.69,529.01,575.65,621.38,664.87];
+function actOfRaw(t){let i=0;while(i<11&&t>=BOUNDS[i+1])i++;return i;}
+function warp(t){
+  t=clamp(t,0,DUR-0.001);const i=actOfRaw(t);
+  return DESIGN[i]+(t-BOUNDS[i])/(BOUNDS[i+1]-BOUNDS[i])*(DESIGN[i+1]-DESIGN[i]);
+}
+function unwarp(d){
+  let i=0;while(i<11&&d>=DESIGN[i+1])i++;
+  return BOUNDS[i]+(d-DESIGN[i])/(DESIGN[i+1]-DESIGN[i])*(BOUNDS[i+1]-BOUNDS[i]);
+}
+
+/* ===== data terkunci: Bankrate Jun 2025 (hidden costs of homeownership) =====
+   Total $21,400/thn = $1,783/bln di luar mortgage. Komponen:
+   maintenance 8,808 (41%) · utilities 4,494 · property tax 4,316 ·
+   insurance 2,267 · internet/cable 1,515 (sisa total). */
+const TOTAL=21400, MONTHLY=1783;
+const COMPS=[
+ {key:'maint', label:'MAINTENANCE',    amt:8808, col:0xe4572e, css:'#e4572e'},
+ {key:'util',  label:'UTILITIES',      amt:4494, col:0xf2a007, css:'#f2a007'},
+ {key:'tax',   label:'PROPERTY TAX',   amt:4316, col:0x3d6e9e, css:'#3d6e9e'},
+ {key:'ins',   label:'INSURANCE',      amt:2267, col:0x2a9d8f, css:'#2a9d8f'},
+ {key:'net',   label:'INTERNET/CABLE', amt:1515, col:0x9b5de5, css:'#9b5de5'},
+];
+const STATES_EXT=[
+ {code:'WV',name:'WEST VIRGINIA',amt:12579,col:0x2a9d8f},
+ {code:'MS',name:'MISSISSIPPI',  amt:14810,col:0x7fb069},
+ {code:'CA',name:'CALIFORNIA',   amt:32262,col:0xf2a007},
+ {code:'HI',name:'HAWAII',       amt:34573,col:0xd64541},
+];
+
+/* ===== subtitle: teks VO ASLI per act (vo-per-act.md, 1.780 kata).
+   BOUNDS = VO asli; cues proporsional
+   per act dan ikut warp BOUNDS. Kalimat panjang dipecah di batas
+   klausa (maks 76 char/cue) agar tidak overflow; gabungan cue =
+   kalimat utuh persis naskah. ===== */
+const ACT_TEXTS=[
+ "Your mortgage is not your house payment. It is only the first of six bills. In 2025, the average American single-family homeowner paid another $21,400 a year beyond the mortgage, just to own the home. That is about $1,783 every month, before a single dollar of loan payment. Five hidden bills make up that number, and behind each bill is a physical system quietly working, or quietly failing, inside the house. In this video we cut the house open, system by system, show you how each one works, how it fails, and what it costs. And we finish with the state where the same five bills reach $34,573.",
+ "First, the rules, so the number stays honest. These figures come from Bankrate's Hidden Costs of Homeownership Study, published in 2025. It covers single-family homes in 49 of the 50 states. New York is excluded, because its property tax data could not be counted from the source Bankrate used. The mortgage itself is not included. Neither is any other debt. What is included is five yearly costs of owning: maintenance, utilities and energy, property taxes, home insurance, and internet and cable. Each figure comes from its own source: home values, household bill data, tax records, and insurance pricing. This is an animated example from dated study data, and education, not financial advice. Now, the biggest bill, and the systems behind it.",
+ "Bill one is maintenance, and to understand it, start at the top of the house. On a hot day, the attic can become the hottest space in the house. That trapped heat bakes the roof from underneath, cooking the shingles while the sun attacks from above, and a roof aged from both sides wears out sooner. Move down to the heating and cooling system. Air passes through a filter and across coils to be heated or cooled. When they clog with dust, the system pushes harder for the same comfort, and the compressor carries the strain. Then the pipes hidden in the walls. Metal pipes age from the inside: corrosion thins the wall year after year, until a pinhole leak announces itself. None of these failures send a warning letter. They accumulate invisibly, then arrive as one large bill. So what should an owner budget for all of it? Bankrate's answer is $8,808 a year, 41.2 percent of the whole $21,400, about $734 a month, estimated with a classic rule of thumb: budget 2 percent of the home's value every year for upkeep, using each state's median sale price. Notice the word budget. This is money you set aside, because house systems fail on their own schedule. Owners who treat maintenance as a monthly sinking fund feel a repair. Owners who do not, feel a crisis.",
+ "Bill two is utilities and energy, the cost of keeping the house alive: heating it, cooling it, lighting it, and running water through it. Watch how the money flows. In summer, your air conditioner is a heat-moving loop: it absorbs heat indoors and dumps it outside, over and over. Every bit of heat that leaks back in must be pumped out again, and you pay for every trip. The biggest leak is overhead: a hot attic radiates heat down through the ceiling, so the system fights the roof as much as the weather. Gaps around doors, windows, and ducts let conditioned air escape. The house is a container, and utilities are the rent you pay for every hole in it. Add it up across a year and the average comes to $4,494, about $375 a month, or 21.0 percent of the total. Unlike maintenance, this bill arrives every month, and it breathes with the seasons and the climate you live in. A mild coastal winter and a deep northern winter are two different utility bills wearing the same house.",
+ "Bill three is property taxes, the bill you owe simply for owning the land and the building on it, paid to your local government. There is no machine behind this one. The mechanism is arithmetic: your home is assessed a value, your county, city, and school district set their rates, and the two meet on your bill. That is why two similar houses in different places can carry very different taxes, and why your bill can rise even in a year when you changed nothing about the house. If values around you climb, or local budgets grow, the bill follows. The national average in the study is $4,316 a year, about $360 a month, 20.2 percent of the total. And unlike a mortgage, this bill never gets paid off. Own the home for decades, and it arrives every one of those years. It is the one hidden bill no maintenance can prevent.",
+ "Bill four is home insurance. To see what it pays for, picture the failure behind this bill: water where it does not belong. On a freezing night, water in an exposed pipe can freeze and expand, splitting the pipe wall. The break stays silent while the ice holds, then the thaw comes, and a hidden pipe becomes a flood inside the wall. Storms drive rain through damaged roofing. Supply lines let go without ceremony. Insurance is priced on how likely your house is to meet one of these days, which is why the same home in a calm inland town and a storm-exposed coastal county is not the same premium. The average premium in the study is $2,267 a year, about $189 a month, 10.6 percent of the total, for protection lenders generally require while a mortgage is outstanding. It feels invisible in quiet years. In the one bad year, it is the difference between a repair and a ruin.",
+ "Bill five, the smallest: internet and cable, $1,515 a year, about $126 a month, 7.1 percent of the total. Easy to forget, because it feels like entertainment. But the study counts it as a cost of running the modern home, and for many households the connection is as non-negotiable as electricity: work, school, banking, and the thermostat itself may all ride on it. Now stack all five bills and watch the house fill up. Maintenance $8,808. Utilities $4,494. Property taxes $4,316. Insurance $2,267. Internet and cable $1,515. Together: $21,400 a year, about $1,783 a month, beyond the mortgage. That is the national average. Your state, however, may tell a very different story.",
+ "Because the average hides extremes. The cheapest state in the study is West Virginia, at $12,579 a year. Its property taxes average just $1,063, its insurance $1,009, and even its maintenance budget is only $5,132, because the 2 percent rule follows lower home values. Mississippi is second cheapest at $14,810, and the other low-cost states cluster nearby: Indiana, Missouri, and Arkansas all sit in the same low range. Now climb to the other end. Washington, Massachusetts, and New Jersey all run far above the national average. California reaches $32,262. And Hawaii is the most expensive state in America for hidden homeownership costs: $34,573 a year, nearly three times West Virginia. Look inside Hawaii's number. Maintenance alone is $19,642, because 2 percent of a very expensive home is a very large budget. Utilities add another $7,871, the cost of running a home where energy itself is dear. Same five bills, same systems, same failure modes. Completely different weight, decided mostly by the value of the house and the price of energy where it stands.",
+ "Just as important is what this study does not count. If your home sits in a homeowners association, or you own a condo, the HOA or condo fee is not in the $21,400. Neither are special assessments, the occasional extra charges associations levy when a shared roof, elevator, or parking structure needs major work. Those fees pay for real systems, but they sit outside this study's five bills. And of course, the mortgage itself, principal and interest, sits completely outside the number, along with any other debt. So read $21,400 as a floor for the average owner, not a ceiling. For a condo owner carrying a large monthly fee, the real beyond-the-mortgage bill can climb well past the national average before anything in the unit breaks. The study gives you the national skeleton. Your association, if you have one, adds its own layer on top.",
+ "So how do owners push these bills down? Start with the systems, because the two biggest bills are physical. For maintenance, the cheapest repair is the one you catch early. Look at the roof and attic before heat and moisture do their slow work. Keep the heating and cooling filter clean and the coils clear, so the compressor is not straining against a clogged system. Know where your main water shutoff is, and pay attention to pipes that show corrosion, dampness, or stains, before a pinhole becomes a flood. And keep the sinking fund: setting aside money monthly turns a shocking bill into a planned one. For utilities, think like the heat does. Seal the gaps it escapes through, insulate where the container is thin, especially overhead, and service the equipment that moves heat in and out. None of this is glamorous. All of it compounds, month after month.",
+ "For the other three bills, the levers are paperwork and shopping. Property taxes: check that your home's assessed value is accurate, learn whether you qualify for exemptions your area offers, and know the appeal process and its deadlines, because a wrong assessment quietly repeats every year. Home insurance: compare quotes from multiple insurers, ask what a higher deductible does to the premium, and tell your insurer about improvements that reduce risk, like a newer roof or updated plumbing. Internet and cable: review the plan you actually use, drop services you no longer watch, and ask about current offers before renewing out of habit. This is general education, not personal advice, and your situation will differ. But the principle holds for every bill in this video: costs you never examine rarely shrink on their own.",
+ "So the next time a listing shows you a mortgage payment, remember the second payment hiding behind it: $21,400 a year on average, about $1,783 a month, across five bills most buyers never add up. Before you go, spot it in 30 seconds: look for a water stain on the ceiling, feel whether the attic air is punishingly hot, check exposed pipes for rust or dampness, and pull the heating and cooling filter to see if it is clogged. Four signs, four systems asking for attention. Now tell us in the comments: which of these five bills surprised you most? Pick one, and tell us why. Next time, we follow one hidden system all the way to its most expensive failure.",
+];
+const CUES=[];
+function cueChunks(txt){
+  const out=[];
+  txt.split(/(?<=[.!?])\s+/).filter(Boolean).forEach(sent=>{
+    if(sent.length<=76){out.push(sent);return;}
+    let cur='';
+    sent.split(/(?<=[,;:])\s+/).forEach(p=>{
+      if(cur&&cur.length+1+p.length>76){out.push(cur);cur=p;}
+      else cur=cur?cur+' '+p:p;
+      while(cur.length>76){const cut=cur.lastIndexOf(' ',76);
+        out.push(cur.slice(0,cut));cur=cur.slice(cut+1);}
+    });
+    if(cur)out.push(cur);
+  });
+  return out;
+}
+ACT_TEXTS.forEach((txt,ai)=>{
+  const sents=cueChunks(txt);
+  const a=DESIGN[ai]+1.2,b=DESIGN[ai+1]-1.2,tot=sents.reduce((s,x)=>s+x.length,0);
+  let cur=a;
+  sents.forEach(s=>{const d=(b-a)*s.length/tot;CUES.push([cur,cur+d-0.15,s]);cur+=d;});
+});
+function cueAt(rawT){const t=warp(rawT);for(const c of CUES)if(t>=c[0]&&t<c[1])return c[2];return '';}
+
+/* ===== count-up (waktu desain) [start,dur,holdEnd,template,from,to] ===== */
+const NUMBERS=[
+ [9.5,2.6,15.5,"${n} / YEAR",0,TOTAL],
+ [16,2.4,24,"${n} / MONTH",0,MONTHLY],
+ [33,2.0,44,"BEYOND THE MORTGAGE",0,0],
+ [52,2.0,60,"MORTGAGE: $0 IN THIS STACK",0,0],
+ [62,2.4,72,"5 HIDDEN BUCKETS",0,0],
+ [72,2.6,84,"${n} / YEAR TOTAL",0,TOTAL],
+ [84,2.0,94,"BANKRATE · JUN 2025",0,0],
+ [100,2.4,112,"MAINTENANCE ${n}/YR",0,8808],
+ [158,2.4,172,"${n} = 41% OF THE STACK",0,8808],
+ [172,2.0,184,"≈ ${n} EVERY MONTH",0,734],
+ [192,2.4,206,"UTILITIES ${n}/YR",0,4494],
+ [238,2.0,254,"≈ ${n} EVERY MONTH",0,375],
+ [262,2.4,278,"PROPERTY TAX ${n}/YR",0,4316],
+ [300,2.0,319,"≈ ${n} EVERY MONTH",0,360],
+ [328,2.4,342,"INSURANCE ${n}/YR",0,2267],
+ [368,2.0,384,"≈ ${n} EVERY MONTH",0,189],
+ [392,2.4,406,"INTERNET/CABLE ${n}/YR",0,1515],
+ [414,2.8,430,"STACK TOTAL ${n}/YR",0,TOTAL],
+ [430,2.0,439,"${n} / MONTH",0,MONTHLY],
+ [445,2.6,462,"WV ${n}/YR",0,12579],
+ [495,2.6,514,"HI ${n}/YR",0,34573],
+ [480,2.4,494,"CA ${n}/YR",0,32262],
+ [463,2.6,479,"MS ${n}/YR",0,14810],
+ [528,2.2,544,"HOA: NOT INCLUDED",0,0],
+ [556,2.2,572,"SPECIAL ASSESSMENT: EXTRA",0,0],
+ [592,2.4,608,"SINKING FUND > SURPRISE BILL",0,0],
+ [622,2.2,640,"SEAL · INSULATE · SET THE THERMOSTAT",0,0],
+ [656,2.2,670,"APPEAL · SHOP · AUDIT",0,0],
+ [706,2.4,720,"SPOT IT IN 30 SECONDS",0,0],
+ [732,2.0,749,"WHICH BILL SURPRISED YOU?",0,0],
+];
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
+function countVal(t,a,b,from,to){
+  if(t>=b)return to;
+  const u=clamp((t-a)/(b-a),0,1),e=1-Math.pow(1-u,3);
+  return from+(to-from)*e;
+}
+function bigNumAt(rawT){
+  const t=warp(rawT);
+  for(const w of NUMBERS)if(t>=w[0]&&t<w[2])
+    return w[3].replace('{n}',fmtN(countVal(t,w[0],w[0]+w[1],w[4],w[5])));
+  return '';
+}
+const KICKERS=['THE HOOK','THE RULES','BUCKET 1 · MAINTENANCE','BUCKET 2 · UTILITIES','BUCKET 3 · PROPERTY TAX','BUCKET 4 · INSURANCE','BUCKET 5 · INTERNET','STATE EXTREMES','NOT INCLUDED','SHRINK THE STACK 1','SHRINK THE STACK 2','SPOT IT IN 30 SECONDS'];
+const TITLES=[
+ [[0,'The mortgage is only bill #1'],[0.22,'Five hidden systems inside'],[0.45,'$21,400 a year, beyond it'],[0.68,'Every system fails expensively'],[0.86,'One stack. Five buckets.']],
+ [[0,'Mortgage: removed from the stack'],[0.30,'Five real cost buckets'],[0.55,'National averages, dated source'],[0.80,'Your state moves the total']],
+ [[0,'Maintenance: the biggest bucket'],[0.18,'Attic heat cooks shingles'],[0.42,'Dirty coil, weak airflow'],[0.66,'Roots invade the sewer'],[0.86,'They bill you all at once']],
+ [[0,'Utilities: follow the loop'],[0.25,'Cold air leaks into the attic'],[0.50,'Heat leaks through the walls'],[0.75,'The meter never stops']],
+ [[0,'Property tax: the lot is billed'],[0.30,'Assessed value, not income'],[0.58,'The envelope always arrives'],[0.82,'The map is part of the bill']],
+ [[0,'Insurance: water is the enemy'],[0.25,'A frozen pipe bursts'],[0.52,'Flood preset: water rises'],[0.78,'Coverage depends on the water']],
+ [[0,'Internet: the smallest bucket'],[0.30,'The router blinks, renews'],[0.55,'Now stack all five again'],[0.82,'$21,400 — beyond the mortgage']],
+ [[0,'Averages hide extremes'],[0.24,'West Virginia vs Hawaii'],[0.50,'California near the top'],[0.72,'Mississippi near the bottom'],[0.88,'A different second mortgage']],
+ [[0,'Not in the stack: HOA'],[0.35,'The gate, the lawn, the dues'],[0.62,'Then: special assessment'],[0.85,'The stack is the floor']],
+ [[0,'Shrink it: sinking fund first'],[0.32,'Fill the jar before it breaks'],[0.58,'Thermostat + insulation'],[0.82,'Boring deposits, big saves']],
+ [[0,'Three more levers'],[0.28,'Appeal the tax assessment'],[0.52,'Shop the insurance policy'],[0.74,'Audit the internet plan']],
+ [[0,'Spot it in 30 seconds'],[0.30,'Four red flags, one cutaway'],[0.58,'Which bill surprised you?'],[0.82,'Next: hidden defects']],
+];
+function titleAt(rawT){
+  const ai=actOfRaw(rawT),f=(rawT-BOUNDS[ai])/(BOUNDS[ai+1]-BOUNDS[ai]);
+  let title=TITLES[ai][0][1];
+  for(const s of TITLES[ai])if(f>=s[0])title=s[1];
+  return title;
+}
+function hookLinesAt(rawT){
+  const t=warp(rawT);
+  const money=fmtN(countVal(t,8.5,11.5,0,TOTAL));
+  if(t<8.5)return ['YOUR MORTGAGE IS','ONLY BILL #1.'];
+  if(t<20)return [`$${money} A YEAR.`,'BEYOND THE MORTGAGE.'];
+  if(t<31)return ['FIVE HIDDEN SYSTEMS.','FIVE WAYS TO FAIL.'];
+  return ['ONE HOUSE.','ONE GIANT STACK.'];
+}
+const LEGEND_HTML='<span class="dot" style="background:#2e8fe8"></span>Water&nbsp;&nbsp;<span class="dot" style="background:#8a5a33"></span>Sewer&nbsp;&nbsp;<span class="dot" style="background:#f7c948"></span>Power<br><span class="dot" style="background:#ff7a1a"></span>Heat&nbsp;&nbsp;<span class="dot" style="background:#29c7d6"></span>Cold air&nbsp;&nbsp;<span class="dot" style="background:#e63946"></span>Failure point';
+function overlayState(rawT){
+  const ai=actOfRaw(rawT),t=warp(rawT),hook=ai===0;
+  const legend=(t>=95&&t<125)||(t>=185&&t<212)||(t>=320&&t<345)||(t>=705&&t<728);
+  return {ai,hook,kicker:KICKERS[ai],title:hook?'':titleAt(rawT),
+    headline:hook?hookLinesAt(rawT):null,
+    subline:hook?(t<10?'THE $21,400 BILL':t<20?'$1,783 EVERY MONTH':'INSIDE THE CUTAWAY'):'',
+    headlineSize:hook&&Math.max(...hookLinesAt(rawT).map(l=>l.length))>19?80:98,
+    concept:'',
+    bignum:hook?'':bigNumAt(rawT),
+    subtitle:cueAt(rawT),
+    source:'Bankrate, Jun 2025',
+    legend};
+}
+
+/* ===== renderer / scene ===== */
+const VW=parseInt(new URLSearchParams(location.search).get('w')||'1920');
+const VH=Math.round(VW*9/16);
+document.getElementById('root').style.transform=`scale(${VW/1920})`;
+document.getElementById('root').style.transformOrigin='top left';
+const canvas=document.getElementById('stage');
+const Q=new URLSearchParams(location.search);
+const THUMB=Q.get('thumb'); // 'a'|'b': pose thumbnail latar gelap, tanpa overlay/badge
+const renderer=new THREE.WebGLRenderer({canvas,antialias:Q.get('aa')!=='0'});
+renderer.setSize(VW,VH,false); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=Q.get('shadow')!=='0'; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(THUMB?0x0b1220:0xe9e7e2);
+const camera=new THREE.PerspectiveCamera(42,1920/1080,0.1,700);
+const hemi=new THREE.HemisphereLight(0xd8ecff,0x8a7a5f,0.95); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);
+sun.position.set(70,95,80); sun.castShadow=true;
+sun.shadow.mapSize.set(parseInt(Q.get('shadowmap')||'2048'),parseInt(Q.get('shadowmap')||'2048'));
+sun.shadow.camera.left=-120;sun.shadow.camera.right=120;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+sun.shadow.camera.far=340; sun.shadow.bias=-0.0004;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbcd8ff,0.5); fill.position.set(-60,30,90); scene.add(fill);
+
+/* ===== procedural textures + materials + helpers (kit video 02) ===== */
+/* ===== procedural textures (salinan kit) ===== */
+function makeTex(w,h,fn,rx=1,ry=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const woodTex=makeTex(512,512,(g,w,h)=>{
+  g.fillStyle='#b9834f';g.fillRect(0,0,w,h);
+  const rows=8;
+  for(let i=0;i<rows;i++){const y=i*h/rows;
+    g.fillStyle=`hsl(${28+rnd()*8},${42+rnd()*14}%,${40+rnd()*12}%)`;g.fillRect(0,y,w,h/rows-3);
+    g.strokeStyle='rgba(90,55,25,.35)';
+    for(let k=0;k<7;k++){g.beginPath();const gy=y+rnd()*h/rows;g.moveTo(0,gy);
+      g.bezierCurveTo(w*.3,gy+rnd()*6-3,w*.7,gy+rnd()*6-3,w,gy);g.stroke();}
+    g.fillStyle='rgba(70,42,18,.8)';g.fillRect(0,y+h/rows-3,w,3);
+    g.fillRect(rnd()*w,y,3,h/rows-3);}
+},12,12);
+const grassTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#5d9c4e';g.fillRect(0,0,w,h);
+  for(let i=0;i<2600;i++){g.fillStyle=`hsl(${95+rnd()*35},${38+rnd()*30}%,${26+rnd()*22}%)`;
+    g.fillRect(rnd()*w,rnd()*h,2,3+rnd()*4);}
+},10,10);
+const wallTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f3e7d3';g.fillRect(0,0,w,h);
+  for(let i=0;i<1500;i++){g.fillStyle=`rgba(190,165,130,${rnd()*.12})`;g.fillRect(rnd()*w,rnd()*h,2,2);}
+},6,2);
+const rugTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#2e6f73';g.fillRect(0,0,w,h);
+  g.strokeStyle='#e9d8a6';g.lineWidth=7;g.strokeRect(14,14,w-28,h-28);
+  g.strokeStyle='rgba(233,216,166,.5)';g.lineWidth=3;g.strokeRect(34,34,w-68,h-68);
+});
+const tileTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#cfe4e6';g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(110,150,155,.65)';g.lineWidth=3;
+  for(let i=0;i<=4;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,h);g.stroke();
+    g.beginPath();g.moveTo(0,i*64);g.lineTo(w,i*64);g.stroke();}
+},3,3);
+const roofTex=makeTex(256,256,(g,w,h)=>{
+  g.fillStyle='#a8503c';g.fillRect(0,0,w,h);
+  for(let y=0;y<h;y+=32){g.fillStyle=`hsl(${10+rnd()*8},${44+rnd()*14}%,${34+rnd()*10}%)`;
+    g.fillRect(0,y,w,29);g.fillStyle='rgba(60,25,15,.55)';g.fillRect(0,y+29,w,3);
+    for(let x=((y/32)%2)*32;x<w;x+=64)g.fillRect(x,y,3,29);}
+},8,4);
+
+const M={
+  wall:new THREE.MeshStandardMaterial({map:wallTex,roughness:.92}),
+  wallIn:new THREE.MeshStandardMaterial({color:0xf7ecd9,roughness:.95}),
+  trim:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6}),
+  wood:new THREE.MeshStandardMaterial({map:woodTex,color:0xe6c39a,roughness:.72}),
+  woodDark:new THREE.MeshStandardMaterial({color:0x7a5230,roughness:.75}),
+  woodLight:new THREE.MeshStandardMaterial({color:0xd9b380,roughness:.8}),
+  grass:new THREE.MeshStandardMaterial({map:grassTex,roughness:1}),
+  concrete:new THREE.MeshStandardMaterial({color:0xb9bcbe,roughness:.95}),
+  glass:new THREE.MeshStandardMaterial({color:0xbfe3f7,roughness:.12,metalness:.1,transparent:true,opacity:.85,emissive:0x9fd0ee,emissiveIntensity:.28}),
+  white:new THREE.MeshStandardMaterial({color:0xf7f7f5,roughness:.45}),
+  metal:new THREE.MeshStandardMaterial({color:0x9aa4ab,roughness:.35,metalness:.75}),
+  black:new THREE.MeshStandardMaterial({color:0x2b2f36,roughness:.55}),
+};
+const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(parent,w,h,d,m,x=0,y=0,z=0,ry=0,kind){
+  const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  o.position.set(x,y,z);o.rotation.y=ry;o.castShadow=true;o.receiveShadow=true;
+  if(kind)o.userData.kind=kind;
+  parent.add(o);return o;
+}
+function cyl(parent,rt,rb,h,m,x=0,y=0,z=0,segN=20){
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segN),m);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function sph(parent,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),m);
+  o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;
+  parent.add(o);return o;
+}
+function textSprite(text,width=14,color='#ffffff',bg='rgba(15,118,110,.94)',fontPx=72){
+  const meas=document.createElement('canvas').getContext('2d');
+  meas.font=`900 ${fontPx}px Nunito, sans-serif`;
+  const tw=Math.ceil(meas.measureText(text).width)+70;
+  const c=document.createElement('canvas');c.width=Math.max(256,tw);c.height=150;
+  const g=c.getContext('2d');
+  g.fillStyle=bg;g.beginPath();g.roundRect(6,22,c.width-12,106,34);g.fill();
+  g.fillStyle=color;g.font=`900 ${fontPx}px Nunito, sans-serif`;
+  g.textAlign='center';g.textBaseline='middle';g.fillText(text,c.width/2,78);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  s.scale.set(width,width*150/c.width,1);s.renderOrder=20;return s;
+}
+
+
+/* ===== furniture helpers (kit video 02) ===== */
+/* ===== furniture helpers (gaya kit) ===== */
+function cushion(parent,w,h,d,c,x,y,z){
+  return sph(parent,0.5,mat(c,.94),x,y,z,w,h*2,d);
+}
+function makeSofa(parent,x,z,ry,color,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  const c=color,c2=new THREE.Color(color).multiplyScalar(1.14).getHex();
+  box(g,6.2,1.15,2.5,mat(c,.94),0,0.95,0,0,'sofa');
+  box(g,6.2,2.5,0.75,mat(c,.94),0,1.75,-0.95,0,'sofa');
+  box(g,0.8,1.9,2.5,mat(c,.94),-2.85,1.45,0,0,'sofa');
+  box(g,0.8,1.9,2.5,mat(c,.94),2.85,1.45,0,0,'sofa');
+  [-1.55,0,1.55].forEach(xx=>cushion(g,1.42,0.42,1.9,c2,xx,1.62,0.18));
+  [-1.55,1.55].forEach(xx=>{const b=cushion(g,1.42,1.15,0.5,c2,xx,2.35,-0.55);b.rotation.x=-0.16;});
+  cushion(g,0.85,0.85,0.42,0xf5b921,-1.55,2.2,-0.3);
+  cushion(g,0.85,0.85,0.42,0xe76f51,1.55,2.2,-0.3);
+  [[-2.8,-1],[2.8,-1],[-2.8,1],[2.8,1]].forEach(p=>cyl(g,0.09,0.09,0.45,M.woodDark,p[0],0.22,p[1]));
+  return g;
+}
+function makeBed(parent,x,z,ry,blanket,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  box(g,4.6,0.5,6.6,M.woodDark,0,0.55,0,0,'bed');
+  box(g,4.3,0.6,6.3,mat(0xf4f1ea,.92),0,1.1,0,0,'bed');
+  box(g,4.6,2.6,0.35,M.woodDark,0,1.7,-3.35,0,'bed');
+  cushion(g,1.7,0.32,1.1,0xffffff,-1.05,1.55,-2.45);
+  cushion(g,1.7,0.32,1.1,0xffffff,1.05,1.55,-2.45);
+  box(g,4.35,0.28,3.9,mat(blanket,.94),0,1.5,1.05,0,'bed');
+  return g;
+}
+function makeKitchen(parent,x,z,ry,len,accent){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;parent.add(g);
+  box(g,len,3,2.1,mat(accent,.7),0,1.5,0,0,'kitchen');
+  box(g,len+0.3,0.22,2.4,mat(0xe8e2d4,.4),0,3.1,0,0,'kitchen');
+  box(g,len*0.82,2.4,1.4,mat(accent,.7),0,6.4,-0.35,0,'kitchen');
+  const n=Math.max(2,Math.round(len/3));
+  for(let i=0;i<n;i++){const xx=-len/2+len*(i+0.5)/n;
+    box(g,len/n-0.35,2.2,0.08,mat(new THREE.Color(accent).multiplyScalar(1.15).getHex(),.7),xx,1.45,1.08,0,'kitchen');
+    sph(g,0.09,M.metal,xx,2.2,1.18);}
+  box(g,2.2,0.14,1.8,M.black,-len/2+1.8,3.28,0,0,'kitchen');
+  [[-0.55,-0.45],[0.55,-0.45],[-0.55,0.45],[0.55,0.45]].forEach(p=>cyl(g,0.34,0.34,0.07,mat(0x444a52,.5),-len/2+1.8+p[0],3.38,p[1]));
+  cyl(g,0.55,0.5,0.75,M.metal,-len/2+1.8,3.75,0);
+  box(g,2,0.5,1.6,mat(0xb9c6cc,.35),len/2-1.9,3.05,0,0,'kitchen');
+  cyl(g,0.07,0.07,1.1,M.metal,len/2-1.9,3.8,-0.7);
+  box(g,2.3,6.4,2.4,mat(0xd7dde1,.35),len/2+1.5,3.2,-0.1,0,'kitchen'); // fridge
+  return g;
+}
+function makeTable(parent,x,z,w=5.4,d=3.4,chairs=4){
+  const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+  box(g,w,0.2,d,M.woodLight,0,2.55,0,0,'table');
+  [[-w/2+0.3,-d/2+0.3],[w/2-0.3,-d/2+0.3],[-w/2+0.3,d/2-0.3],[w/2-0.3,d/2-0.3]]
+    .forEach(p=>box(g,0.18,2.5,0.18,M.woodDark,p[0],1.25,p[1],0,'table'));
+  const cols=[0xe76f51,0xf5b921,0x2a9d8f,0x9b5de5,0x3d6e9e,0xef6f9c];
+  for(let i=0;i<chairs;i++){
+    const side=i%2?1:-1,xx=(Math.floor(i/2)-(chairs/4-0.5))*2.1;
+    const cg=new THREE.Group();cg.position.set(xx,0,side*(d/2+1.15));cg.rotation.y=side>0?Math.PI:0;g.add(cg);
+    box(cg,1.5,0.18,1.5,mat(cols[i%6],.85),0,1.55,0,0,'chair');
+    box(cg,1.5,1.9,0.16,mat(cols[i%6],.85),0,2.5,-0.68,0,'chair');
+    [[-0.6,-0.6],[0.6,-0.6],[-0.6,0.6],[0.6,0.6]].forEach(p=>box(cg,0.13,1.55,0.13,M.woodDark,p[0],0.77,p[1],0,'chair'));
+  }
+  sph(g,0.5,mat(0xe76f51,.7),0,2.95,0,1.4,0.55,1.4);
+  sph(g,0.3,mat(0xf4a261,.7),-0.25,3.3,0.1);sph(g,0.28,mat(0xe63946,.7),0.3,3.3,-0.15);
+  return g;
+}
+function makeBath(parent,x,z,ry,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(scale);parent.add(g);
+  const tile=box(g,7.6,0.07,5.6,new THREE.MeshStandardMaterial({map:tileTex,roughness:.5}),0,0.04,0);
+  tile.castShadow=false;
+  box(g,4.8,1.9,2.4,M.white,-1.2,0.95,-1.3,0,'bath');
+  box(g,4.3,0.25,2,mat(0xa8d4e6,.25),-1.2,1.82,-1.3,0,'bath');
+  cyl(g,0.07,0.07,3.4,M.metal,-3.35,3.6,-1.3);
+  const sh=cyl(g,0.42,0.2,0.35,M.metal,-2.95,5.35,-1.3);sh.rotation.z=0.5;
+  box(g,1.7,1.35,1.5,M.white,2.75,0.68,-1.55,0,'bath');
+  cyl(g,0.62,0.5,0.55,M.white,2.75,1.55,-1.25);
+  box(g,1.7,1.9,0.5,M.white,2.75,2.2,-2.2,0,'bath');
+  box(g,2.2,2.9,1.9,M.woodLight,2.7,1.45,1.45,0,'bath');
+  cyl(g,0.62,0.45,0.4,M.white,2.7,3.05,1.45);
+  box(g,1.7,2.2,0.12,M.glass,2.7,5.2,2.42);
+  box(g,1.1,2.2,0.16,mat(0xf5b921,.9),-3.55,4.4,1.2);
+  return g;
+}
+function makeShelf(parent,x,z,ry){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;parent.add(g);
+  box(g,4.6,6.4,1.1,M.woodDark,0,3.2,0,0,'shelf');
+  const cols=[0xe76f51,0xf5b921,0x2a9d8f,0x3d6e9e,0x9b5de5,0xef6f9c];
+  for(let r=0;r<3;r++){box(g,4.2,0.16,1.25,M.woodLight,0,1.5+r*1.9,0.05,0,'shelf');
+    for(let i=0;i<6;i++)box(g,0.42,1.25,0.8,mat(cols[(r*2+i)%6],.85),-1.75+i*0.62,2.2+r*1.9,0.18,0,'shelf');}
+  return g;
+}
+function tree(parent,x,z,s=1,baseY=-0.6){
+  const g=new THREE.Group();g.position.set(x,baseY,z);g.scale.setScalar(s);parent.add(g);
+  cyl(g,0.32,0.45,3.4,M.woodDark,0,1.7,0);
+  sph(g,2.1,mat(0x4c8a3f,.95),0,4.6,0,1,1.08,1);
+  sph(g,1.5,mat(0x5da34c,.95),1.3,3.8,0.5);
+  sph(g,1.4,mat(0x437c37,.95),-1.3,3.9,-0.4);
+  return g;
+}
+function palm(parent,x,z,s=1,baseY=-0.6){
+  const g=new THREE.Group();g.position.set(x,baseY,z);g.scale.setScalar(s);parent.add(g);
+  const trunk=cyl(g,0.24,0.36,7.5,mat(0x9a7a52,.9),0,3.75,0);trunk.rotation.z=0.14;
+  for(let i=0;i<7;i++){
+    const fr=new THREE.Group();fr.position.set(1.05,7.5,0);fr.rotation.y=i/7*Math.PI*2;g.add(fr);
+    const leaf=box(fr,4.6,0.14,0.85,mat(0x3f9e4d,.92),2.1,0.55,0);
+    leaf.rotation.z=-0.42;
+  }
+  sph(g,0.42,mat(0x7a5230,.9),0.85,7.15,0.3);sph(g,0.38,mat(0x7a5230,.9),1.25,7.1,-0.25);
+  return g;
+}
+
+
+function windowOn(parent,x,y,z,w,h,ry){
+  const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;parent.add(g);
+  const gl=box(g,w,h,0.1,M.glass,0,0,0);gl.castShadow=false;
+  box(g,w+0.26,0.2,0.22,M.trim,0,h/2+0.06,0);box(g,w+0.26,0.2,0.22,M.trim,0,-h/2-0.06,0);
+  box(g,0.2,h,0.22,M.trim,-w/2-0.06,0,0);box(g,0.2,h,0.22,M.trim,w/2+0.06,0,0);
+  box(g,0.11,h,0.14,M.trim,0,0,0);box(g,w,0.11,0.14,M.trim,0,0,0);
+  return g;
+}
+
+/* ================================================================
+   ASET CUTAWAY BERLAPIS REUSABLE — rumah + tanah + sistem fisik
+   colour-coded. Dipakai ulang untuk seri berikutnya: bangun sekali,
+   tiap act kamera masuk ke sistemnya + kegagalan merah + counter.
+   ================================================================ */
+function track(t,keys){
+  if(t<=keys[0][0])return keys[0][1];
+  for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){
+    const u=smooth((t-keys[i-1][0])/(keys[i][0]-keys[i-1][0]));
+    return lerp(keys[i-1][1],keys[i][1],u);
+  }
+  return keys[keys.length-1][1];
+}
+const SYS={water:0x2e8fe8,sewer:0x8a5a33,power:0xf7c948,heat:0xff7a1a,cold:0x29c7d6,fail:0xe63946};
+const sysMat=(c,e=0.35)=>new THREE.MeshStandardMaterial({color:c,roughness:.45,emissive:c,emissiveIntensity:e});
+function tube(parent,pts,r,m){
+  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
+  const o=new THREE.Mesh(new THREE.TubeGeometry(curve,32,r,10),m);
+  o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;
+}
+const H=9, HW=46, HD=34, FRONT_Z=17, ZB=-17;
+const panelCols=[0xdcead8,0xf6e3c2,0xcfe4e6,0xf3d9c8,0xe4def2];
+
+/* ground, street, sidewalk */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(760,460),new THREE.MeshStandardMaterial({color:THUMB?0x0e2438:0xe9e7e2,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-15.4;ground.receiveShadow=true;scene.add(ground);
+box(scene,300,0.5,11,mat(0x8f969c,.98),0,-1.15,46);
+for(let x=-140;x<=140;x+=9)box(scene,4,0.56,0.5,M.white,x,-1.1,46).castShadow=false;
+box(scene,300,0.55,3.6,M.concrete,0,-1.1,39.5);
+
+/* ===== tanah berlapis di bawah rumah (cutaway bumi) ===== */
+const earth=new THREE.Group();scene.add(earth);
+const soilLayers=[
+ [-0.9,-3.6,0x5d4630],[-3.6,-6.8,0xa06a3b],[-6.8,-10.2,0xc9a876],[-10.2,-15.2,0x8d9299],
+];
+soilLayers.forEach(L=>{
+  const b=box(earth,86,L[0]-L[1],52,mat(L[2],1),0,(L[0]+L[1])/2,0);
+  b.castShadow=false;
+});
+box(earth,88,0.7,54,M.grass,0,-0.72,0).castShadow=false;      // rumput permukaan
+box(earth,5,0.18,11,M.concrete,-13,-0.3,22);                    // jalan masuk
+/* batu + akar dekoratif di muka tanah */
+for(let i=0;i<26;i++){
+  const sx=-40+rnd()*80,sy=-3-rnd()*10.5;
+  sph(earth,0.4+rnd()*0.8,mat(0x7c8288,1),sx,sy,26.15,1.2,0.8,0.45).castShadow=false;
+}
+/* fondasi */
+box(earth,HW+1.6,3.4,1.1,M.concrete,0,-2.2,FRONT_Z+0.4);
+box(earth,1.1,3.4,HD,M.concrete,-HW/2-0.4,-2.2,0);
+box(earth,1.1,3.4,HD,M.concrete,HW/2+0.4,-2.2,0);
+box(earth,HW+1.4,0.7,HD+1.4,M.concrete,0,-0.35,0);
+
+/* ===== pipa bawah tanah: air bersih BIRU + sewer COKELAT ===== */
+const waterPipeMat=sysMat(SYS.water,0.4), sewerMat=sysMat(SYS.sewer,0.18);
+tube(earth,[[-44,-5.2,26.6],[-20,-5.2,26.6],[8,-5.2,26.6],[20.5,-5.2,26.6],[20.5,-1,14]],0.55,waterPipeMat);
+const sewerPipe=tube(earth,[[14,-8.6,26.6],[-6,-8.6,26.6],[-30,-8.9,26.6],[-46,-9.2,26.6]],0.95,sewerMat);
+tube(earth,[[14,-8.6,26.6],[14,-3,16],[14,-0.5,10]],0.8,sewerMat);
+/* sumbatan + akar di sewer (kegagalan act 3) */
+const clog=new THREE.Group();clog.position.set(-8,-8.6,26.6);earth.add(clog);
+sph(clog,1.05,sysMat(SYS.fail,0.55),0,0,0,1.5,1,1);
+for(let i=0;i<7;i++){
+  const root=tube(clog,[[0,1.6,0],[(rnd()-0.5)*3,0.6,0.3],[(rnd()-0.5)*4,-0.4,0.2]],0.13,mat(0x4c7a3a,.95));
+  root.castShadow=false;
+}
+const waterLabel=textSprite('WATER IN',11,'#ffffff','rgba(46,143,232,.95)',64);
+waterLabel.position.set(-30,-2.6,27.6);scene.add(waterLabel);
+const sewerLabel=textSprite('SEWER OUT',11.5,'#ffffff','rgba(138,90,51,.95)',64);
+sewerLabel.position.set(-30,-11.6,27.6);scene.add(sewerLabel);
+
+/* ===== rumah utama cutaway ===== */
+const house=new THREE.Group();scene.add(house);
+const floor=box(house,HW,0.22,HD,M.wood,0,-0.05,0);floor.castShadow=false;
+const wallM=new THREE.MeshStandardMaterial({map:wallTex,color:0xf3e7d3,roughness:.92});
+box(house,HW+0.7,H,0.4,wallM,0,H/2,ZB-0.2,0,'wall');
+box(house,0.4,H,HD,wallM,-HW/2-0.2,H/2,0,0,'wall');
+box(house,0.4,H,HD,wallM,HW/2+0.2,H/2,0,0,'wall');
+for(let i=0;i<6;i++){
+  const pw=HW/6;
+  const p=box(house,pw-0.25,H-0.5,0.09,mat(panelCols[i%5],.95),-HW/2+pw*(i+0.5),(H-0.5)/2,ZB+0.08);
+  p.castShadow=false;
+}
+/* dinding depan rendah (interior terbuka sejak frame 1) + pintu */
+box(house,15,1.9,0.4,wallM,-15.5,0.95,FRONT_Z+0.2,0,'wall');
+box(house,24,1.9,0.4,wallM,11,0.95,FRONT_Z+0.2,0,'wall');
+box(house,HW+0.9,0.35,0.7,M.trim,0,2.05,FRONT_Z+0.2);
+const door=box(house,3,1.9,0.16,mat(0x2e6f73,.6),-7.2,0.95,FRONT_Z+0.8,0,'wall');door.rotation.y=0.55;
+for(let i=0;i<5;i++)windowOn(house,-HW/2+HW*(i+0.5)/5,5.4,ZB+0.02,4.6,3.4,0);
+windowOn(house,-HW/2-0.02,5.3,4,3.6,3.2,Math.PI/2);
+windowOn(house,HW/2+0.02,5.3,4,3.6,3.2,Math.PI/2);
+/* partisi kamar belakang */
+const partZ=-2;
+[[-23,-13.7],[-10.3,3.3],[6.7,23]].forEach(e=>box(house,e[1]-e[0],4.6,0.3,M.wallIn,(e[0]+e[1])/2,2.3,partZ,0,'wall'));
+[-12,5].forEach(gx=>box(house,3.4,1.7,0.3,M.wallIn,gx,6.45,partZ,0,'wall'));
+[-8,7,15].forEach(rx=>box(house,0.3,4.6,partZ-ZB,M.wallIn,rx,2.3,(ZB+partZ)/2,0,'wall'));
+makeBed(house,-15.5,-10.5,0,0x3d6e9e,1.1);
+makeBed(house,-0.5,-10.5,0,0xe76f51,0.95);
+makeBed(house,11,-10.5,0,0x2a9d8f,0.9);
+makeBath(house,19,-10.2,0,0.92);
+makeShelf(house,-0.5,partZ-1.2,Math.PI);
+makeKitchen(house,-21.4,6,Math.PI/2,16,0x49657a);
+box(house,7.5,3,2.4,mat(0x8a6844,.75),-13,1.5,3.5,0,'kitchen');
+box(house,7.9,0.2,2.7,mat(0xe8e2d4,.4),-13,3.1,3.5,0,'kitchen');
+makeTable(house,-11,11,5.8,3.6,5);
+const rug=box(house,12,0.07,9,new THREE.MeshStandardMaterial({map:rugTex,roughness:.96}),11,0.05,9.5);
+rug.castShadow=false;
+makeSofa(house,11,7,0,0x2e6f73,1.15);
+box(house,4.6,0.18,2.2,M.woodLight,11,1.05,10.6,0,'table');
+box(house,8,3.8,0.25,M.black,11,4.8,partZ+0.45,0,'shelf');
+box(house,7.5,3.35,0.1,mat(0x74c0e3,.35),11,4.8,partZ+0.62);
+const lampG=new THREE.Group();lampG.position.set(17.6,0,6.4);house.add(lampG);
+cyl(lampG,0.5,0.6,0.16,M.black,0,0.08,0);cyl(lampG,0.07,0.07,4.6,M.black,0,2.4,0);
+const lampShade=cyl(lampG,0.72,0.95,1.25,new THREE.MeshStandardMaterial({color:0xffd9a0,roughness:.8,emissive:0xffb45e,emissiveIntensity:.35}),0,5,0);
+sph(house,0.9,mat(0x558f45,.95),20.5,1.5,14.5,1.15,1.3,1.15);
+cyl(house,0.65,0.5,1.1,mat(0xb5542d,.85),20.5,0.55,14.5);
+makeShelf(house,20.8,3,-Math.PI/2);
+tree(scene,-30,22,1.15,-0.6);tree(scene,37,20,0.95,-0.6);
+sph(scene,0.95,mat(0x558f45,.95),-24.5,0,20.5,1.3,0.75,1);
+sph(scene,0.95,mat(0x4c8a3f,.95),24.5,0,20.5,1.3,0.75,1);
+
+/* ===== atap + attic heat layer (ORANYE-MERAH) ===== */
+const roofM=new THREE.MeshStandardMaterial({map:roofTex,color:0xc06a4a,roughness:.9});
+const slopeLen=Math.sqrt(18.5*18.5+8.6*8.6), slopeAng=Math.atan2(8.6,18.5);
+const backSlope=box(house,HW+1.6,0.32,slopeLen,roofM,0,13.7,-9.2);
+backSlope.rotation.x=-slopeAng;backSlope.castShadow=false;
+box(house,HW+1.6,0.5,0.6,M.woodDark,0,18.1,0);
+box(house,1.7,3.6,1.7,mat(0xb08968,.9),14,16.2,-6);
+const frontRoof=new THREE.Group();frontRoof.position.set(0,18,0);house.add(frontRoof);
+const frontSlope=box(frontRoof,HW+1.6,0.32,slopeLen,roofM,0,-4.3,9.25);
+frontSlope.rotation.x=slopeAng;frontSlope.castShadow=false;
+const shingles=[];
+for(let r=0;r<5;r++)for(let c=0;c<9;c++){
+  const sh=box(frontRoof,4.9,0.14,3.4,mat(r%2?0x9c4a34:0xb0563c,.92),
+    -21+c*5.25,-7.6+r*1.72,16.6-r*3.8);
+  sh.rotation.x=slopeAng;sh.castShadow=false;sh.userData.baseRot=slopeAng;sh.userData.r=r;shingles.push(sh);
+}
+[-HW/2-0.1,HW/2+0.1].forEach(gx=>{
+  const shape=new THREE.Shape();shape.moveTo(-17,9);shape.lineTo(17,9);shape.lineTo(0,18);shape.closePath();
+  const gable=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:0xf3e7d3,roughness:.92,side:THREE.DoubleSide}));
+  gable.rotation.y=Math.PI/2;gable.position.x=gx;house.add(gable);
+});
+const fascia=box(frontRoof,HW+1.8,0.85,0.45,M.trim,0,-8.35,18.35);fascia.castShadow=false;
+const heatLayer=new THREE.Mesh(new THREE.BoxGeometry(HW-2,3.6,26),
+  new THREE.MeshStandardMaterial({color:SYS.heat,transparent:true,opacity:0.16,emissive:SYS.heat,emissiveIntensity:.7,depthWrite:false}));
+heatLayer.position.set(0,12.2,-1);heatLayer.castShadow=false;house.add(heatLayer);
+const atticLabel=textSprite('ATTIC HEAT',12,'#ffffff','rgba(255,122,26,.95)',64);
+atticLabel.position.set(-13,20.4,2);scene.add(atticLabel);
+/* partikel panas naik dari attic */
+const heatParts=[];
+for(let i=0;i<22;i++){
+  const p=sph(scene,0.34,sysMat(SYS.heat,0.9),0,0,0);p.castShadow=false;
+  p.userData={x:-19+rnd()*38,z:-11+rnd()*20,ph:rnd()};heatParts.push(p);
+}
+
+/* ===== HVAC loop: unit luar + duct attic + aliran udara CYAN ===== */
+const hvacUnit=new THREE.Group();hvacUnit.position.set(29.5,0,4);scene.add(hvacUnit);
+box(hvacUnit,5.6,4.6,5.6,mat(0xb9c6cc,.5),0,1.7,0);
+const fan=cyl(hvacUnit,2.05,2.05,0.3,M.black,0,4.15,0);
+for(let i=0;i<4;i++){const bl=box(fan,3.6,0.34,0.7,mat(0x5b6a72,.5),0,0.2,0);bl.rotation.y=i*Math.PI/4;}
+tube(scene,[[27,2.6,4],[23.5,3.4,2],[21,8,-2],[18,10.8,-6]],0.62,sysMat(SYS.cold,0.3));
+const duct=box(house,38,1.7,2.2,mat(0xaebac0,.45),0,10.9,-6);
+[-15,-5,5,15].forEach(x=>{
+  tube(house,[[x,10.6,-6],[x,8.6,-3],[x,8.3,-0.5]],0.5,sysMat(SYS.cold,0.3));
+  box(house,2.4,0.35,1.4,M.white,x,8.15,0.2);
+});
+const coil=new THREE.Group();coil.position.set(19.5,5.2,-13.5);house.add(coil);
+box(coil,4.4,6.4,3.4,mat(0x9fb4bc,.5),0,0,0);
+for(let i=0;i<6;i++)box(coil,3.8,0.28,0.16,M.metal,0,-2.4+i*0.95,1.78);
+const coilDirt=box(coil,4.0,5.6,0.22,new THREE.MeshStandardMaterial({color:0x6b4a2a,transparent:true,opacity:0,roughness:1}),0,0,1.92);
+coilDirt.castShadow=false;
+const hvacLabel=textSprite('HVAC LOOP',11.5,'#ffffff','rgba(41,199,214,.95)',64);
+hvacLabel.position.set(29.5,8.6,4);scene.add(hvacLabel);
+const airParts=[];
+for(let i=0;i<20;i++){
+  const p=sph(scene,0.3,sysMat(SYS.cold,0.95),0,0,0);p.castShadow=false;
+  p.userData={ph:i/20,lane:(i%4)};airParts.push(p);
+}
+/* heat leak: panah oranye menembus dinding/jendela (act 4) */
+const leakParts=[];
+for(let i=0;i<14;i++){
+  const p=sph(scene,0.36,sysMat(SYS.heat,0.95),0,0,0);p.castShadow=false;
+  p.userData={x:-20+rnd()*40,y:3.5+rnd()*5,ph:rnd()};leakParts.push(p);
+}
+
+/* ===== pipa air dalam rumah BIRU + titik burst MERAH ===== */
+tube(house,[[20.5,0.2,13],[20.5,3,2],[20.5,5.5,-8],[20.5,7.6,-13]],0.42,waterPipeMat);
+tube(house,[[20.5,7.6,-13],[16,7.6,-14.5],[8,7.6,-14.5]],0.34,waterPipeMat);
+const burstPoint=new THREE.Vector3(20.5,5.5,-8);
+const iceCrystals=new THREE.Group();iceCrystals.position.copy(burstPoint);house.add(iceCrystals);
+for(let i=0;i<8;i++){
+  const c=new THREE.Mesh(new THREE.ConeGeometry(0.34,1.5,6),
+    new THREE.MeshStandardMaterial({color:0xcfeefc,roughness:.25,emissive:0x9fd8f2,emissiveIntensity:.4}));
+  c.position.set((rnd()-0.5)*1.6,(rnd()-0.5)*1.6,(rnd()-0.5)*1.6);
+  c.rotation.set(rnd()*3,rnd()*3,rnd()*3);iceCrystals.add(c);
+}
+const sprayParts=[];
+for(let i=0;i<34;i++){
+  const p=sph(scene,0.22,sysMat(SYS.water,0.8),0,0,0);p.castShadow=false;
+  p.userData={a:rnd()*Math.PI*2,v:2.2+rnd()*3.4,ph:rnd()};sprayParts.push(p);
+}
+const flood=new THREE.Mesh(new THREE.BoxGeometry(HW+16,1,HD+20),
+  new THREE.MeshStandardMaterial({color:0x2e8fe8,transparent:true,opacity:0.42,emissive:0x1a6ab8,emissiveIntensity:.3,depthWrite:false}));
+flood.position.set(0,-1,2);flood.castShadow=false;scene.add(flood);
+const rainParts=[];
+for(let i=0;i<64;i++){
+  const p=box(scene,0.09,1.5,0.09,sysMat(SYS.water,0.5),0,0,0);p.castShadow=false;
+  p.userData={x:-34+rnd()*68,z:-20+rnd()*44,ph:rnd()};rainParts.push(p);
+}
+const shield=new THREE.Mesh(new THREE.SphereGeometry(33,36,18,0,Math.PI*2,0,Math.PI*0.52),
+  new THREE.MeshStandardMaterial({color:0x2a9d8f,transparent:true,opacity:0,emissive:0x2a9d8f,emissiveIntensity:.35,side:THREE.DoubleSide,depthWrite:false}));
+shield.position.set(0,-0.5,0);shield.castShadow=false;scene.add(shield);
+const shieldLabel=textSprite('INSURANCE SHIELD',15,'#ffffff','rgba(42,157,143,.95)',60);
+shieldLabel.position.set(0,26.5,0);scene.add(shieldLabel);
+
+/* ===== panel listrik/power KUNING ===== */
+const panelG=new THREE.Group();panelG.position.set(-22.5,5,5);house.add(panelG);
+box(panelG,0.5,4.6,3.2,sysMat(SYS.power,0.45),0,0,0);
+for(let i=0;i<4;i++)box(panelG,0.2,0.55,0.9,M.black,0.32,-1.4+i*0.95,0);
+tube(house,[[-22.3,7.4,5],[-16,8.5,2],[-6,8.5,0],[6,8.5,0],[16,8.2,3]],0.16,sysMat(SYS.power,0.7));
+tube(house,[[-22.3,3,5],[-20,1.2,9],[-14,1.2,12]],0.16,sysMat(SYS.power,0.7));
+const boltLabel=textSprite('POWER',7.5,'#5a4300','rgba(247,201,72,.97)',68);
+boltLabel.position.set(-22.5,9.6,5);scene.add(boltLabel);
+
+/* ===== meteran utilities + router/wifi + thermostat ===== */
+const meters=[];
+[['ELECTRIC',SYS.power],['WATER',SYS.water],['GAS',SYS.heat]].forEach((cfg,i)=>{
+  const g=new THREE.Group();g.position.set(-27.5+i*5.2,0,21);scene.add(g);
+  cyl(g,0.16,0.2,3.4,M.black,0,0.8,0);
+  box(g,3.2,3.8,1.1,mat(0xe8ecee,.5),0,4.2,0);
+  const dial=cyl(g,1.05,1.05,0.24,M.white,0,4.7,0.62);dial.rotation.x=Math.PI/2;
+  const needle=box(dial,0.14,0.9,0.1,sysMat(SYS.fail,0.6),0,0.4,0.18);
+  const lab=textSprite(cfg[0],5.6,'#ffffff',`rgba(${(cfg[1]>>16)&255},${(cfg[1]>>8)&255},${cfg[1]&255},.95)`,58);
+  lab.position.set(0,7.6,0);g.add(lab);
+  meters.push({g,dial,needle});
+});
+const routerG=new THREE.Group();routerG.position.set(16.5,1.35,11.5);house.add(routerG);
+box(routerG,2.6,0.55,1.7,M.black,0,0.3,0);
+[-0.9,0.9].forEach(x=>{const a=cyl(routerG,0.07,0.07,1.7,M.black,x,1.2,-0.6);a.rotation.z=x*0.22;});
+sph(routerG,0.13,sysMat(0x39d353,1),-0.7,0.62,0.87);sph(routerG,0.13,sysMat(SYS.power,1),0,0.62,0.87);
+const wifiArcs=[];
+for(let i=0;i<3;i++){
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(1.6+i*1.5,0.13,8,28,Math.PI*0.85),sysMat(0x9b5de5,0.85));
+  arc.position.set(16.5,3.4,11.5);arc.rotation.z=Math.PI*0.08;arc.castShadow=false;
+  house.add(arc);wifiArcs.push(arc);
+}
+const wifiLabel=textSprite('WIFI',7.5,'#ffffff','rgba(155,93,229,.95)',68);
+wifiLabel.position.set(16.5,8.8,11.5);scene.add(wifiLabel);
+const thermo=new THREE.Group();thermo.position.set(2,5.2,partZ+0.35);house.add(thermo);
+const thermoDial=cyl(thermo,0.95,0.95,0.3,M.white,0,0,0);thermoDial.rotation.x=Math.PI/2;
+box(thermo,1.1,0.5,0.12,sysMat(SYS.cold,0.7),0,0,0.2);
+
+/* ===== stack biaya 3D (kanan) + segmen mortgage dicoret ===== */
+const stackG=new THREE.Group();stackG.position.set(35,0,10);scene.add(stackG);
+box(stackG,11,1,11,M.concrete,0,-0.5,0);
+const stackSegs=COMPS.map(c=>{
+  const m=box(stackG,8.6,1,8.6,mat(c.col,.6),0,0,0);m.castShadow=false;
+  const lab=textSprite(`${c.label} $${fmtN(c.amt)}`,13.5,'#ffffff',
+    `rgba(${(c.col>>16)&255},${(c.col>>8)&255},${c.col&255},.96)`,56);
+  lab.position.set(0,0,7.6);stackG.add(lab);
+  return {c,m,lab,h:c.amt/1050};
+});
+const mortgageSeg=box(stackG,8.6,1,8.6,mat(0x8d9299,.8),0,0,0);mortgageSeg.castShadow=false;
+const mortgageLab=textSprite('MORTGAGE',13,'#ffffff','rgba(90,98,105,.96)',62);
+mortgageLab.position.set(0,0,7.6);stackG.add(mortgageLab);
+const crossG=new THREE.Group();stackG.add(crossG);
+[0.78,-0.78].forEach(r=>{const b=box(crossG,12.5,1.1,0.5,sysMat(SYS.fail,0.7),0,0,5.2);b.rotation.z=r;b.castShadow=false;});
+const stackTotalLab=textSprite('TOTAL $21,400/YR',14,'#ffffff','rgba(185,28,46,.97)',60);
+stackG.add(stackTotalLab);
+
+/* ===== act 8: rumah WV vs HI + bar CA/MS ===== */
+function miniHouse(x,roofCol,wallCol,scale=1){
+  const g=new THREE.Group();g.position.set(x,0,-2);g.scale.setScalar(scale);scene.add(g);
+  box(g,24,0.6,20,M.grass,0,-0.6,0);
+  box(g,19,0.25,15,M.wood,0,-0.1,0).castShadow=false;
+  const wm=new THREE.MeshStandardMaterial({map:wallTex,color:wallCol,roughness:.92});
+  box(g,19.4,7,0.4,wm,0,3.5,-7.7);box(g,0.4,7,15,wm,-9.7,3.5,0);box(g,0.4,7,15,wm,9.7,3.5,0);
+  box(g,19,1.6,0.4,wm,0,0.8,7.7);
+  const rf=box(g,21,0.3,10.5,new THREE.MeshStandardMaterial({map:roofTex,color:roofCol,roughness:.9}),0,9.2,-4);
+  rf.rotation.x=-0.42;
+  makeSofa(g,-3,2.5,0,0x2e6f73,0.85);makeTable(g,4.5,2,4.4,2.8,3);
+  makeBed(g,-4,-4.5,0,0xe76f51,0.8);
+  tree(g,-13,6,0.9,-0.4);tree(g,13,5,0.8,-0.4);
+  return g;
+}
+const wvHouse=miniHouse(-54,0xa8503c,0xf3e7d3,0.98);wvHouse.position.z=12;
+const hiHouse=miniHouse(54,0x2a9d8f,0xfdf3e0,0.86);hiHouse.position.z=12;
+const hiPalms=[palm(scene,63,8,1.0,-0.6),palm(scene,40,9,0.85,-0.6)];
+const stateBars=STATES_EXT.map((s,i)=>{
+  const xs=[-54,-30,30,54][i];
+  const g=new THREE.Group();g.position.set(xs,0,27);scene.add(g);
+  box(g,9,0.8,9,M.concrete,0,-0.5,0);
+  const bar=box(g,6.4,1,6.4,mat(s.col,.6),0,0,0);bar.castShadow=false;
+  const lab=textSprite(`${s.code} $${fmtN(s.amt)}`,14.5,'#ffffff',
+    `rgba(${(s.col>>16)&255},${(s.col>>8)&255},${s.col&255},.96)`,58);
+  g.add(lab);
+  const name=textSprite(s.name,15,'#ffffff','rgba(20,38,61,.94)',56);
+  name.position.set(0,14.5,-15);g.add(name);
+  return {s,g,bar,lab,h:s.amt/1500};
+});
+
+/* ===== act 5: amplop pajak + lot/map ring; act 9: HOA gate ===== */
+function makeEnvelope(scale=1){
+  const g=new THREE.Group();g.scale.setScalar(scale);
+  box(g,9,6,0.5,mat(0xf7f0dc,.85),0,0,0);
+  const flap=box(g,6.4,6.4,0.56,mat(0xe8dcc0,.85),0,1.1,0);flap.rotation.z=Math.PI/4;flap.scale.y=0.62;
+  sph(g,0.85,sysMat(SYS.fail,0.5),0,-0.4,0.45,1,1,0.4);
+  return g;
+}
+const taxEnvelope=makeEnvelope(1.5);taxEnvelope.position.set(-30,11,24);scene.add(taxEnvelope);
+const taxLab=textSprite('PROPERTY TAX BILL',15,'#ffffff','rgba(61,110,158,.96)',56);
+taxLab.position.set(-30,18.5,24);scene.add(taxLab);
+const lotRing=new THREE.Group();scene.add(lotRing);
+{
+  const lm=sysMat(0x3d6e9e,0.55);
+  [[72,0.7,0,25.5],[72,0.7,0,-25.5]].forEach(p=>box(lotRing,p[0],0.35,p[1],lm,p[2],-0.25,p[3]).castShadow=false);
+  [[-36],[36]].forEach(p=>box(lotRing,0.7,0.35,51.7,lm,p[0],-0.25,0).castShadow=false);
+  [[-36,25.5],[36,25.5],[-36,-25.5],[36,-25.5]].forEach(p=>{
+    cyl(lotRing,0.22,0.22,3.4,lm,p[0],1.2,p[1]);
+    sph(lotRing,0.55,sysMat(SYS.fail,0.7),p[0],3.1,p[1]);
+  });
+}
+const hoaG=new THREE.Group();hoaG.position.set(0,0,29.5);scene.add(hoaG);
+[-11,11].forEach(x=>{box(hoaG,1.8,8.5,1.8,mat(0xb08968,.9),x,3.6,0);sph(hoaG,1.15,mat(0x8a6844,.9),x,8.4,0);});
+box(hoaG,24,1.1,0.8,mat(0x8a6844,.9),0,7.6,0);
+for(let i=0;i<9;i++)box(hoaG,0.32,5.6,0.32,M.black,-8.8+i*2.2,3.4,0);
+box(hoaG,19,0.4,0.4,M.black,0,5.9,0);box(hoaG,19,0.4,0.4,M.black,0,1.4,0);
+const hoaSign=textSprite('HOA',10,'#ffffff','rgba(120,80,40,.97)',80);
+hoaSign.position.set(0,10.6,0);hoaG.add(hoaSign);
+const hoaEnvelope=makeEnvelope(1.25);hoaEnvelope.position.set(17,7.5,24);scene.add(hoaEnvelope);
+const hoaLab=textSprite('SPECIAL ASSESSMENT',16,'#ffffff','rgba(185,28,46,.96)',54);
+hoaLab.position.set(17,14.2,24);scene.add(hoaLab);
+
+/* ===== act 10/11: jar sinking fund, insulasi, dokumen checklist ===== */
+const jarG=new THREE.Group();jarG.position.set(29,0,25);scene.add(jarG);
+const jarGlass=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.3,8.6,26,1,true),
+  new THREE.MeshStandardMaterial({color:0xcfe8f2,transparent:true,opacity:0.32,roughness:.15,side:THREE.DoubleSide,depthWrite:false}));
+jarGlass.position.y=4.3;jarG.add(jarGlass);
+cyl(jarG,3.35,3.35,0.4,mat(0x9fc6d4,.4),0,0.2,0);
+const jarCoins=cyl(jarG,3.15,3.0,1,sysMat(0xf2b705,0.45),0,0.5,0);
+const jarLab=textSprite('SINKING FUND',13,'#ffffff','rgba(180,130,0,.96)',60);
+jarLab.position.set(0,10.8,0);jarG.add(jarLab);
+const insulRolls=new THREE.Group();insulRolls.position.set(-30,0,20);scene.add(insulRolls);
+[[0,1.6,0],[3.4,1.6,0.6],[1.7,4.4,0.3]].forEach(p=>{
+  const r=cyl(insulRolls,1.6,1.6,5.6,mat(0xf2a7c3,.95),p[0],p[1],p[2]);r.rotation.z=Math.PI/2;
+});
+const insulLab=textSprite('INSULATION',12,'#ffffff','rgba(210,110,150,.96)',60);
+insulLab.position.set(1.7,8.6,0);insulRolls.add(insulLab);
+const checkBoards=[];
+[['TAX APPEAL',0x3d6e9e],['SHOP INSURANCE',0x2a9d8f],['AUDIT INTERNET',0x9b5de5]].forEach((cfg,i)=>{
+  const g=new THREE.Group();g.position.set(-19+i*19,0,30);g.scale.setScalar(0.68);scene.add(g);
+  box(g,11,14,0.6,M.white,0,7,0);
+  box(g,11,2.2,0.7,mat(cfg[1],.7),0,12.9,0);
+  for(let r=0;r<4;r++)box(g,8.4,0.55,0.2,mat(0xc8d2d8,.8),0,10.2-r*2.1,0.42).castShadow=false;
+  const check=textSprite('✓',7,'#ffffff','rgba(42,157,63,.97)',110);
+  check.position.set(3.4,4.2,1);g.add(check);
+  const lab=textSprite(cfg[0],13,'#ffffff',
+    `rgba(${(cfg[1]>>16)&255},${(cfg[1]>>8)&255},${cfg[1]&255},.96)`,54);
+  lab.position.set(0,16.6,0);g.add(lab);
+  checkBoards.push({g,check});
+});
+
+/* ===== marker kegagalan MERAH (bahasa thumbnail) ===== */
+function failMarker(pos,label){
+  const g=new THREE.Group();g.position.copy(pos);scene.add(g);
+  const core=sph(g,0.85,sysMat(SYS.fail,1.1),0,0,0);core.castShadow=false;
+  const halo=new THREE.Mesh(new THREE.TorusGeometry(1.7,0.17,10,36),sysMat(SYS.fail,0.95));
+  halo.castShadow=false;g.add(halo);
+  const lab=label?textSprite(label,12,'#ffffff','rgba(185,28,46,.97)',58):null;
+  if(lab){lab.position.set(0,3.4,0);g.add(lab);}
+  g.userData={core,halo,lab};
+  return g;
+}
+const markers={
+  attic:failMarker(new THREE.Vector3(-6,14.6,6),'SHINGLES COOKING'),
+  coil:failMarker(new THREE.Vector3(19.5,8.6,-10),'DIRTY COIL'),
+  sewer:failMarker(new THREE.Vector3(-8,-6.2,27.6),'ROOTS + CLOG'),
+  pipe:failMarker(new THREE.Vector3(20.5,8.6,-8),'BURST PIPE'),
+  leak:failMarker(new THREE.Vector3(0,12.6,-6),'DUCT LEAK'),
+};
+const spotNums=[1,2,3,4].map(n=>{
+  const s=textSprite(String(n),6.5,'#ffffff','rgba(185,28,46,.97)',110);
+  scene.add(s);return s;
+});
+/* foreground framing */
+for(let x=-105;x<=105;x+=21){if(Math.abs(x)<38)continue;tree(scene,x+(Math.round(x/21)%2?5:-4),56+((Math.round(x/21)%3)*2.4),1.05,-1.4);}
+for(let x=-84;x<=84;x+=28){
+  const lp=new THREE.Group();lp.position.set(x,-1.2,43);scene.add(lp);
+  cyl(lp,0.14,0.18,7.5,M.black,0,3.75,0);
+  sph(lp,0.62,new THREE.MeshStandardMaterial({color:0xffe3a3,emissive:0xffc37a,emissiveIntensity:.55,roughness:.5}),0,7.8,0);
+}
+
+/* ===== people helpers (kit video 02): masculinize/makePerson/ROLE_CFG ===== */
+/* ===== people: cast campuran revisi video pertama, satu keluarga per rumah =====
+   GLB teen16 yang disetujui Nur; laki-laki diubah mesh-nya (masculinize dari revisi
+   video 1: rambut pendek, alis tebal, bahu lebar; ayah berjenggot, anak topi merah).
+   Blush mati di semua clone. Gerakan klip GLB asli Walk/Idle/Wave;
+   duduk/berbaring pose tulang rig yang sama. */
+const gltf=await new GLTFLoader().loadAsync('./assets/karakter.glb');
+const mascGeoCache=new Map();
+function masculinize(model){
+  model.traverse(o=>{
+    if(!o.isMesh)return;
+    if(mascGeoCache.has(o.geometry.uuid)){o.geometry=mascGeoCache.get(o.geometry.uuid);return;}
+    const origUuid=o.geometry.uuid;
+    o.geometry=o.geometry.clone();
+    mascGeoCache.set(origUuid,o.geometry);
+    const pos=o.geometry.attributes.position, idx=o.geometry.index;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const groups=o.geometry.groups.length?o.geometry.groups:[{start:0,count:idx?idx.count:pos.count,materialIndex:0}];
+    const done=new Set();
+    for(const gr of groups){
+      const m=mats[gr.materialIndex||0]; if(!m)continue;
+      const base=m.name.replace(/_shade$/,'');
+      if(!['hair','outline','brow'].includes(base))continue;
+      for(let i=gr.start;i<gr.start+gr.count;i++){
+        const vi=idx?idx.getX(i):i;
+        if(done.has(vi))continue; done.add(vi);
+        let x=pos.getX(vi),y=pos.getY(vi),z=pos.getZ(vi);
+        if(base==='brow'){ y=1.78+(y-1.78)*1.25; }
+        else if(y>1.40&&y<1.86){ y=1.86+(y-1.86)*0.10; x*=0.90; if(z<0)z*=0.85; }
+        pos.setXYZ(vi,x,y,z);
+      }
+    }
+    pos.needsUpdate=true;
+  });
+}
+function headAttach(model,bones,mesh,target){
+  model.updateMatrixWorld(true);
+  const bp=new THREE.Vector3(); bones.Head.getWorldPosition(bp);
+  const s=model.scale.x;
+  mesh.position.set(target[0]-bp.x/s,target[1]-bp.y/s,target[2]-bp.z/s);
+  mesh.castShadow=true;
+  bones.Head.add(mesh);
+}
+function makePerson(cfg){
+  const model=SkeletonUtils.clone(gltf.scene);
+  if(cfg.male)masculinize(model);
+  model.traverse(o=>{
+    if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const cloned=mats.map(m=>{
+      const cm=m.clone();const base=m.name.replace(/_shade$/,'');
+      if(base==='blush'){cm.visible=false;} // Nur: tanpa pipi pink
+      const col=cfg.colors[base];
+      if(col!==undefined){cm.color=new THREE.Color(col);if(m.name.endsWith('_shade'))cm.color.multiplyScalar(0.72);}
+      return cm;});
+    o.material=Array.isArray(o.material)?cloned:cloned[0];
+  });
+  const g=new THREE.Group();g.rotation.order='YXZ';
+  const ms=cfg.h/2.08; model.scale.set(ms*(cfg.broad||1),ms,ms);
+  g.add(model);scene.add(g);
+  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+  const mixer=new THREE.AnimationMixer(model);const acts={};
+  for(const clip of gltf.animations){
+    const a=mixer.clipAction(clip);a.enabled=true;a.setEffectiveWeight(0);a.play();acts[clip.name]=a;
+  }
+  g.userData={model,bones,mixer,acts,h:cfg.h,name:cfg.name,rest:{}};
+  for(const n of ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftArm','RightArm','LeftForeArm','RightForeArm','Spine','Head'])
+    if(bones[n])g.userData.rest[n]=bones[n].rotation.clone();
+  if(cfg.beard&&bones.Head){
+    const beard=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,18),
+      new THREE.MeshStandardMaterial({color:cfg.colors.hair,roughness:.85}));
+    beard.scale.set(0.48,0.34,0.36);
+    headAttach(model,bones,beard,[0,1.33,0.05]);
+  }
+  if(cfg.cap&&bones.Head){
+    const cm=new THREE.MeshStandardMaterial({color:cfg.cap,roughness:.7});
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.55),cm);
+    dome.scale.set(0.70,0.44,0.70);
+    headAttach(model,bones,dome,[0,1.84,-0.02]);
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.035,24),cm);
+    brim.scale.set(0.58,1,0.62);
+    headAttach(model,bones,brim,[0,1.87,0.26]);
+  }
+  return g;
+}
+const ROLE_CFG=[
+ {name:'dad', h:5.8, male:true,beard:true,broad:1.16,colors:{shirt:0x2a6f97,hoodie:0x2a6f97,pants:0x37474f,shorts:0x37474f,hair:0x2d2118,skin:0xc68863}},
+ {name:'mom', h:5.45,colors:{shirt:0xe76f51,hoodie:0xe76f51,pants:0x5b4a68,shorts:0x5b4a68,hair:0x4a2c17,skin:0xe0ac84}},
+ {name:'kid1',h:4.5, male:true,cap:0xd64541,broad:1.07,colors:{shirt:0xf5b921,hoodie:0xf5b921,pants:0x2e6f73,shorts:0x2e6f73,hair:0x1f1710,skin:0xd99e73}},
+ {name:'kid2',h:4.1, colors:{shirt:0xef6f9c,hoodie:0xef6f9c,pants:0x35507a,shorts:0x35507a,hair:0x3a2413,skin:0xe8b48c}},
+ {name:'kid3',h:3.7, male:true,broad:1.05,colors:{shirt:0x2a9d8f,hoodie:0x2a9d8f,pants:0xb5542d,shorts:0xb5542d,hair:0x241a12,skin:0xc68863}},
+];
+
+/* ===== cast keluarga (GLB teen16, varian berbeda, blush mati) ===== */
+const blobMat=new THREE.MeshBasicMaterial({color:0x2b3a42,transparent:true,opacity:0.26,depthWrite:false});
+const family=ROLE_CFG.map(cfg=>{
+  const p=makePerson(cfg);
+  const blob=new THREE.Mesh(new THREE.CircleGeometry(1.15,24),blobMat);
+  blob.rotation.x=-Math.PI/2;blob.position.y=0.07;blob.renderOrder=2;scene.add(blob);
+  p.userData.blob=blob;
+  return p;
+});
+function setClip(u,name,weight,time){
+  const a=u.acts[name];if(!a)return;
+  a.setEffectiveWeight(weight);
+  if(weight>0.001)a.time=((time%a.getClip().duration)+a.getClip().duration)%a.getClip().duration;
+}
+function walkSample(t,roleIdx){
+  const laneZ=13.2+(roleIdx===2?1.8:0), span=26, x0=-13, speed=roleIdx===2?2.3:2.7;
+  const travelled=speed*t+roleIdx*11.7;
+  const s=((travelled%(2*span))+2*span)%(2*span), dir=s<span?1:-1;
+  const x=dir>0?x0+s:x0+2*span-s;
+  let ry=dir*Math.PI/2;const td=speed*0.75;
+  if(s<td)ry=lerp(-Math.PI/2,Math.PI/2,smooth(s/td));
+  else if(s>span&&s<span+td)ry=lerp(Math.PI/2,-Math.PI/2,smooth((s-span)/td));
+  return {x,y:0,z:laneZ,ry,pose:0,moving:speed,travelled};
+}
+function samplePerson(roleIdx,t){
+  if(roleIdx===0||roleIdx===2){
+    if(roleIdx===2&&t<10){
+      const u=seg(t,8.4,10),walk=walkSample(t,roleIdx);
+      return {x:lerp(-3,walk.x,u),y:0,z:lerp(14.6,walk.z,u),ry:lerp(0.3,walk.ry,u),
+        pose:0,moving:u>0.05&&u<0.95?walk.moving:0,travelled:walk.travelled,
+        wave:t>0.7&&t<8.4?0.85:0};
+    }
+    return walkSample(t,roleIdx);
+  }
+  if(roleIdx===1)return {x:11-1.8,y:-0.3,z:6.85,ry:0,pose:1,moving:0,travelled:0};
+  if(roleIdx===3)return {x:11+1.8,y:0.02,z:6.85,ry:0,pose:1,moving:0,travelled:0};
+  return {x:11,y:1.62,z:-6.6,ry:0,pose:2,moving:0,travelled:0};
+}
+function posePerson(p,t){
+  const u=p.userData,roleIdx=ROLE_CFG.findIndex(c=>c.name===u.name);
+  const s=samplePerson(roleIdx,t);
+  const lie=clamp(s.pose-1,0,1),sit=clamp(s.pose,0,1)*(1-lie);
+  const walkW=(s.moving>0&&lie<0.5&&sit<0.5&&!s.wave)?1:0;
+  p.position.set(s.x,s.y,s.z);p.rotation.set(0,s.ry,0);
+  if(lie>0)p.rotation.x=lerp(0,-Math.PI/2,lie);
+  const stride=2.1*(u.h/5.8);
+  setClip(u,'Walk',walkW,(s.travelled||0)/stride*1.05);
+  setClip(u,'Idle',(1-walkW)*(1-sit)*(1-lie)*(s.wave?0.15:1),t*0.9+u.h);
+  setClip(u,'Talk',0,0);
+  setClip(u,'Wave',s.wave||0,t-0.7);
+  u.mixer.update(0);
+  const B=u.bones,R=u.rest;
+  const bend=(name,rx,amt)=>{if(B[name]&&R[name])B[name].rotation.x=R[name].x+rx*amt;};
+  if(sit>0.001||lie>0.001){
+    bend('LeftUpLeg',-1.45,sit);bend('RightUpLeg',-1.45,sit);
+    bend('LeftLeg',1.35,sit);bend('RightLeg',1.35,sit);
+    bend('LeftArm',-0.5,sit);bend('RightArm',-0.5,sit);
+    bend('LeftForeArm',-0.4,sit);bend('RightForeArm',-0.4,sit);
+    bend('Spine',0.12,sit);
+  }
+  const blob=u.blob;
+  blob.position.x=s.x;blob.position.z=s.z-(lie>0?2.2:0);
+  blob.scale.set(1,lie>0?2.6:1,1);
+}
+
+/* ===== kamera: selalu bergerak halus, sub-beat tiap ±7-9 dtk ===== */
+const CAMKEYS=[
+ [0,[26,26,86],[2,4,2]],[6,[10,20,68],[0,5,2]],[12,[-16,18,62],[-2,6,0]],
+ [19,[22,24,74],[6,6,2]],[26,[34,20,66],[14,7,4]],[33,[-8,30,92],[0,4,0]],
+ [40,[18,24,84],[6,5,2]],[45,[30,22,78],[12,6,4]],
+ [53,[36,20,70],[20,8,6]],[62,[8,26,88],[4,6,2]],[72,[-20,24,80],[-4,6,2]],
+ [82,[24,28,92],[8,5,2]],[95,[-6,22,72],[0,9,0]],
+ [104,[16,24,58],[0,12,-2]],[114,[-20,22,54],[-6,12,2]],[124,[30,18,52],[16,7,-6]],
+ [134,[38,14,58],[22,5,-4]],[144,[12,3,64],[-2,-3,14]],[154,[-16,0,60],[-8,-6,20]],
+ [164,[2,10,78],[-2,-2,10]],[176,[26,22,86],[12,5,4]],[185,[34,16,64],[24,5,2]],
+ [194,[44,14,56],[28,4,4]],[204,[20,20,60],[6,10,-4]],[214,[-14,18,62],[-6,8,0]],
+ [224,[-34,12,58],[-24,4,10]],[234,[-8,24,84],[0,5,2]],[245,[22,20,76],[10,6,4]],
+ [255,[-24,18,76],[-12,5,6]],
+ [264,[-38,16,64],[-26,6,10]],[274,[-10,30,96],[0,2,0]],[284,[18,26,90],[6,4,2]],
+ [294,[-26,20,72],[-14,6,8]],[306,[10,22,84],[2,5,2]],[320,[28,18,66],[18,6,0]],
+ [329,[38,14,54],[20,5,-6]],[339,[30,12,50],[20,5,-7]],[349,[6,16,74],[6,2,4]],
+ [359,[-16,20,84],[-2,3,2]],[369,[14,26,92],[4,4,2]],[380,[30,20,74],[16,6,4]],
+ [385,[24,16,62],[14,5,8]],
+ [394,[30,12,52],[16,4,10]],[404,[6,20,72],[2,6,4]],[414,[36,22,78],[20,8,6]],
+ [424,[18,26,92],[8,6,4]],[434,[34,20,80],[16,7,6]],[440,[0,34,142],[0,3,4]],
+ [450,[-14,26,134],[-10,3,4]],[462,[14,26,134],[10,3,4]],[474,[0,38,148],[0,2,4]],
+ [486,[-14,24,134],[-10,3,6]],[498,[14,24,134],[10,3,6]],[510,[0,32,138],[0,3,4]],
+ [520,[0,20,88],[0,4,8]],
+ [530,[-14,14,70],[-4,4,14]],[542,[14,16,72],[8,5,12]],[554,[24,18,76],[14,6,10]],
+ [566,[-10,22,88],[0,5,6]],[578,[18,20,82],[10,5,6]],[585,[30,16,66],[24,5,12]],
+ [594,[38,14,58],[30,5,16]],[604,[16,18,70],[8,5,6]],[614,[-24,14,62],[-22,4,12]],
+ [624,[-6,20,78],[0,6,4]],[636,[22,20,80],[12,6,6]],[650,[0,18,86],[0,6,10]],
+ [659,[-26,16,72],[-20,7,14]],[669,[0,18,78],[0,7,14]],[679,[26,16,72],[20,7,14]],
+ [691,[0,24,96],[0,6,6]],[705,[-8,26,92],[0,7,2]],
+ [713,[16,24,66],[-2,11,2]],[721,[34,16,58],[18,7,-4]],[729,[-12,6,76],[-6,-3,14]],
+ [737,[32,14,56],[20,6,-6]],[743,[4,26,96],[0,6,2]],[750,[20,24,90],[8,6,4]],
+];
+function sampleCam(t){
+  if(t<=CAMKEYS[0][0])return CAMKEYS[0];
+  for(let i=1;i<CAMKEYS.length;i++)if(t<=CAMKEYS[i][0]){
+    const a=CAMKEYS[i-1],b=CAMKEYS[i],u=smooth((t-a[0])/(b[0]-a[0]));
+    return [t,[lerp(a[1][0],b[1][0],u),lerp(a[1][1],b[1][1],u),lerp(a[1][2],b[1][2],u)],
+              [lerp(a[2][0],b[2][0],u),lerp(a[2][1],b[2][1],u),lerp(a[2][2],b[2][2],u)]];
+  }
+  return CAMKEYS[CAMKEYS.length-1];
+}
+
+/* ===== overlay DOM ===== */
+const headlineEl=document.getElementById('headline'),cardEl=document.getElementById('card');
+const cardKicker=cardEl.querySelector('.kicker'),cardTitle=cardEl.querySelector('.title');
+const sublineEl=document.getElementById('subline'),conceptEl=document.getElementById('concept');
+const bignumEl=document.getElementById('bignum'),sourceEl=document.getElementById('source');
+const subtitleEl=document.getElementById('subtitle'),legendEl=document.getElementById('legend');
+let lastOverlayKey='';
+function applyOverlayDOM(ov){
+  if(THUMB){[headlineEl,cardEl,sublineEl,conceptEl,bignumEl,sourceEl,subtitleEl,legendEl,
+    document.getElementById('badge'),document.getElementById('example')]
+    .forEach(el=>el.style.display='none');return;}
+  const key=JSON.stringify(ov);
+  if(key===lastOverlayKey)return;lastOverlayKey=key;
+  headlineEl.innerHTML=ov.headline?ov.headline[0]+'<br><span class=\'hl\'>'+ov.headline[1]+'</span>':'';
+  headlineEl.style.display=ov.hook?'block':'none';headlineEl.style.fontSize=ov.headlineSize+'px';
+  sublineEl.textContent=ov.subline;sublineEl.style.display=ov.hook&&ov.subline?'block':'none';
+  cardEl.style.display=ov.hook?'none':'block';
+  cardKicker.textContent=ov.kicker;cardTitle.textContent=ov.title;
+  conceptEl.textContent=ov.concept;conceptEl.style.display=ov.concept?'block':'none';
+  bignumEl.textContent=ov.bignum;bignumEl.style.display=ov.bignum?'block':'none';
+  sourceEl.textContent=ov.source;sourceEl.style.display=ov.source?'block':'none';
+  legendEl.innerHTML=LEGEND_HTML;legendEl.style.display=ov.legend?'block':'none';
+  subtitleEl.textContent=ov.subtitle;subtitleEl.style.display=ov.subtitle?'block':'none';
+}
+function setSprite(sp,on,opacity=1){
+  sp.visible=on&&opacity>0.02;
+  if(sp.visible)sp.material.opacity=opacity;
+}
+function setMarker(m,amt,t){
+  m.visible=amt>0.02;if(!m.visible)return;
+  const s=amt*(THUMB?2.6:1)*(1+0.22*pulse(t,1.6));
+  m.userData.core.scale.setScalar(Math.max(0.01,s));
+  m.userData.halo.scale.setScalar(Math.max(0.01,s*(1.15+0.35*pulse(t,1.6))));
+  m.userData.halo.lookAt(camera.position);
+  if(m.userData.lab)setSprite(m.userData.lab,!THUMB&&t<705,clamp(amt*1.4,0,1));
+}
+
+function renderAt(rawT){
+  const t=warp(rawT),ov=overlayState(rawT),ai=ov.ai;
+  const cam=sampleCam(t);
+  camera.position.set(cam[1][0],cam[1][1],cam[1][2]);
+  camera.lookAt(cam[2][0],cam[2][1]+(cam[1][2]>100?9:1.6),cam[2][2]);
+  if(THUMB==='a'){camera.position.set(14,20,74);camera.lookAt(-16,8,0);}
+  if(THUMB==='b'){camera.position.set(18,16,70);camera.lookAt(-12,6,0);}
+  applyOverlayDOM(ov);
+
+  /* atap terangkat sejak detik 0 (hook), menutup saat hujan act 6 */
+  const roofLift=track(t,[[0,0.06],[7,0.92],[20,0.72],[45,0.62],[95,0.95],[150,0.8],
+    [185,0.66],[255,0.5],[320,0.55],[345,0.14],[385,0.6],[440,0.55],[520,0.6],
+    [585,0.62],[650,0.6],[705,0.95],[750,0.8]]);
+  frontRoof.rotation.x=-roofLift*0.08;
+  frontRoof.position.y=18+roofLift*5.6;
+  frontRoof.position.z=-roofLift*2.5;
+  /* attic heat + shingle melengkung */
+  const heatAmt=track(t,[[0,0.25],[12,0.7],[45,0.45],[95,1],[140,0.85],[185,0.55],
+    [255,0.35],[320,0.3],[385,0.4],[520,0.35],[705,0.9],[720,0.5],[750,0.45]]);
+  heatLayer.material.opacity=0.06+0.34*heatAmt*(0.8+0.2*pulse(t,0.9));
+  heatParts.forEach(p=>{
+    const u=(p.userData.ph+t*0.055)%1;
+    p.visible=heatAmt>0.3;
+    p.position.set(p.userData.x+Math.sin(t*1.7+p.userData.ph*9)*0.7,10.4+u*6.5,p.userData.z);
+    p.scale.setScalar((0.8+u*1.2)*heatAmt);
+  });
+  const curl=track(t,[[0,0],[100,0],[122,1],[160,0.7],[185,0.25],[705,0],[714,1],[722,0.3],[750,0.3]]);
+  shingles.forEach(sh=>{sh.rotation.x=sh.userData.baseRot+curl*(0.10+sh.userData.r*0.045)*(0.7+0.3*pulse(t,0.7));});
+  setSprite(atticLabel,t>=95&&t<150||t>=705&&t<720,1);
+
+  /* HVAC: fan berputar, aliran udara melemah saat coil kotor */
+  const coilAmt=track(t,[[0,0],[124,0],[142,1],[185,0.8],[255,0.45],[585,0.4],[620,0.1],[705,0],[720,0],[724,1],[732,0.4],[750,0.3]]);
+  coilDirt.material.opacity=0.82*coilAmt;
+  fan.rotation.y=t*(2.6-1.5*coilAmt);
+  const flowAmt=track(t,[[0,0.35],[45,0.5],[124,0.85],[150,0.3],[185,1],[255,0.7],[320,0.5],[440,0.45],[585,0.6],[650,0.5],[705,0.7],[750,0.6]]);
+  airParts.forEach(p=>{
+    const u=(p.userData.ph+t*0.045*(0.35+flowAmt))%1;
+    p.visible=flowAmt>0.15;
+    if(u<0.72)p.position.set(lerp(27,-17,u/0.72),lerp(4.5,10.9,Math.min(1,u*3.2)),lerp(4,-6,Math.min(1,u*3.2)));
+    else{const v=(u-0.72)/0.28,x=[-15,-5,5,15][p.userData.lane];
+      p.position.set(x,lerp(10.4,7.6,v),lerp(-5,1.5,v));}
+    p.scale.setScalar(0.45+flowAmt*0.8);
+  });
+  const leakAmt=track(t,[[0,0],[195,0],[215,1],[250,0.8],[255,0],[610,0],[632,0.25],[650,0]]);
+  leakParts.forEach(p=>{
+    const u=(p.userData.ph+t*0.09)%1;
+    p.visible=leakAmt>0.05;
+    p.position.set(p.userData.x,p.userData.y+u*3.2,17.5+u*5);
+    p.scale.setScalar(leakAmt*(0.5+u));
+  });
+  setSprite(hvacLabel,(t>=124&&t<185)||(t>=185&&t<225),1);
+
+  /* sewer clog + akar */
+  const clogAmt=track(t,[[0,0.15],[144,0],[158,1],[185,0.85],[255,0.3],[705,0],[728,0],[732,1],[740,0.5],[750,0.4]]);
+  clog.scale.setScalar(Math.max(0.01,clogAmt));
+  clog.visible=clogAmt>0.03;
+  setSprite(waterLabel,t>=140&&t<185,1);
+  setSprite(sewerLabel,t>=140&&t<185,1);
+  setSprite(boltLabel,t>=215&&t<255||t>=95&&t<125,1);
+
+  /* burst pipe + flood + rain + shield (act 6) */
+  const burstAmt=track(t,[[0,0],[326,0],[340,1],[362,0.9],[385,0.15],[705,0],[736,0],[740,1],[748,0.6],[750,0.5]]);
+  iceCrystals.visible=burstAmt>0.05&&burstAmt<0.98;
+  iceCrystals.scale.setScalar(Math.max(0.01,Math.min(1,burstAmt*1.6)));
+  sprayParts.forEach(p=>{
+    const u=(p.userData.ph+t*0.85)%1;
+    p.visible=burstAmt>0.45;
+    const a=p.userData.a;
+    p.position.set(burstPoint.x+Math.cos(a)*p.userData.v*u*2.2,
+      burstPoint.y+Math.sin(a)*p.userData.v*u*1.5-4.4*u*u,
+      burstPoint.z+2.6*u);
+    p.scale.setScalar(burstAmt*(1-u*0.6)*2.0);
+  });
+  const floodAmt=track(t,[[0,0],[348,0],[366,1],[380,0.85],[392,0],[750,0]]);
+  flood.visible=floodAmt>0.02;
+  flood.scale.y=Math.max(0.01,floodAmt*3.1);
+  flood.position.y=-1.1+floodAmt*1.55;
+  const rainAmt=track(t,[[0,0],[344,0],[356,1],[378,0.9],[390,0],[750,0]]);
+  rainParts.forEach(p=>{
+    const u=(p.userData.ph+t*0.32)%1;
+    p.visible=rainAmt>0.05;
+    p.position.set(p.userData.x,27-u*28,p.userData.z);
+    p.material.opacity=1;
+  });
+  const shieldAmt=track(t,[[0,0],[322,0],[336,1],[382,1],[394,0],[660,0],[672,0.8],[690,0],[750,0]]);
+  shield.visible=shieldAmt>0.02;
+  shield.material.opacity=0.15*shieldAmt;
+  shield.scale.setScalar(0.92+0.08*shieldAmt+0.012*pulse(t,1.1));
+  setSprite(shieldLabel,shieldAmt>0.4,shieldAmt);
+
+  /* meteran + lampu + wifi */
+  const meterAmt=track(t,[[0,0.25],[185,0.4],[200,1],[255,0.7],[320,0.4],[440,0.4],[585,0.5],[650,0.4],[750,0.4]]);
+  meters.forEach((m,i)=>{
+    m.needle.rotation.z=-2.2+((t*(0.5+i*0.23)*meterAmt)%4.4);
+    m.g.visible=!THUMB&&(ai===0||ai===1||ai===3||ai===9);
+  });
+  lampShade.material.emissiveIntensity=0.25+0.85*track(t,[[0,0.4],[200,1],[240,1],[255,0.4],[750,0.5]]);
+  const wifiAmt=track(t,[[0,0.3],[385,0.4],[398,1],[440,0.7],[650,0.5],[682,1],[705,0.5],[750,0.5]]);
+  wifiArcs.forEach((arc,i)=>{
+    const u=(t*0.55+i/3)%1;
+    arc.visible=wifiAmt>0.15;
+    arc.scale.setScalar((0.55+u*0.85)*wifiAmt);
+    arc.material.opacity=1;arc.material.emissiveIntensity=1.1*(1-u)*wifiAmt;
+  });
+  setSprite(wifiLabel,t>=385&&t<440||t>=674&&t<705,1);
+  thermoDial.rotation.z=track(t,[[0,0],[600,0],[628,1.4],[650,1.4],[750,1.2]]);
+
+  /* stack biaya: tumbuh hook, mortgage keluar act 2, recap act 7/12 */
+  const stackBase=track(t,[[0,0],[4,0],[18,1],[440,1],[448,0.25],[520,0.25],[530,0.8],[705,0.8],[716,1],[750,1]]);
+  let accY=0;
+  stackSegs.forEach((s,i)=>{
+    const grow=clamp(stackBase*1.25-i*0.07,0,1)*(t<20?seg(t,4+i*2.4,8+i*2.4):1);
+    const h=Math.max(0.01,s.h*grow);
+    s.m.scale.y=h;s.m.position.y=accY+h/2;
+    s.m.visible=grow>0.02;
+    setSprite(s.lab,grow>0.55&&(ai===0||ai===1||ai===6||ai===11),clamp(grow,0,1));
+    s.lab.position.y=accY+h/2;
+    accY+=h;
+  });
+  const mortOut=track(t,[[0,0],[48,0],[58,1],[750,1]]);
+  const mortH=6.2*(t<20?seg(t,11,15):1);
+  mortgageSeg.scale.y=Math.max(0.01,mortH);
+  mortgageSeg.position.set(mortOut*17,accY+mortH/2-mortOut*(accY+mortH/2-3.2),mortOut*4);
+  mortgageSeg.rotation.z=mortOut*0.5;
+  mortgageSeg.visible=t<95;
+  setSprite(mortgageLab,t<80&&mortH>1.2,(1-mortOut*0.4)*clamp(mortH/6,0,1));
+  mortgageLab.position.set(mortgageSeg.position.x,mortgageSeg.position.y,7.6);
+  crossG.visible=mortOut>0.25&&t<95;
+  crossG.position.set(mortgageSeg.position.x,mortgageSeg.position.y,0);
+  crossG.scale.setScalar(clamp((mortOut-0.25)*2.2,0.01,1.15));
+  setSprite(stackTotalLab,ai===6&&t>408||ai===11,1);
+  stackTotalLab.position.set(-1,accY+2.7,7.6);
+  stackG.visible=!THUMB&&(ai===0||ai===1||ai===6||ai===11);
+
+  /* act 8 rumah negara bagian + bar */
+  const extAmt=track(t,[[0,0],[440,0],[456,1],[514,1],[526,0],[750,0]]);
+  wvHouse.visible=hiHouse.visible=extAmt>0.02;hiPalms.forEach(p=>p.visible=extAmt>0.02);
+  wvHouse.position.y=-14*(1-extAmt);hiHouse.position.y=-14*(1-extAmt);
+  stateBars.forEach((b,i)=>{
+    const grow=extAmt*seg(t,445+i*9,457+i*9);
+    const h=Math.max(0.01,b.h*grow);
+    b.g.visible=extAmt>0.02;
+    b.bar.scale.y=h;b.bar.position.y=h/2;
+    setSprite(b.lab,grow>0.5,1);b.lab.position.y=h+3;
+    b.g.children.forEach(()=>{});
+  });
+
+  /* tax envelope + lot; HOA gate */
+  const taxAmt=track(t,[[0,0],[255,0],[268,1],[314,1],[326,0],[656,0],[668,0.9],[682,0],[750,0]]);
+  taxEnvelope.visible=taxAmt>0.02;
+  taxEnvelope.position.y=11+Math.sin(t*1.4)*0.7-(1-taxAmt)*11;
+  taxEnvelope.rotation.y=Math.sin(t*0.7)*0.22;
+  setSprite(taxLab,taxAmt>0.5,taxAmt);
+  lotRing.visible=taxAmt>0.05;
+  lotRing.scale.setScalar(0.9+0.1*taxAmt);
+  const hoaAmt=track(t,[[0,0],[520,0],[534,1],[580,1],[592,0],[750,0]]);
+  hoaG.visible=hoaAmt>0.02;hoaG.position.y=-10*(1-hoaAmt);
+  const hoaEnvAmt=track(t,[[0,0],[550,0],[564,1],[584,1],[594,0],[750,0]]);
+  hoaEnvelope.visible=hoaEnvAmt>0.02;
+  hoaEnvelope.position.y=7.5+Math.sin(t*1.5)*0.6-(1-hoaEnvAmt)*8;
+  hoaEnvelope.rotation.y=Math.sin(t*0.8)*0.25;
+  setSprite(hoaLab,hoaEnvAmt>0.5,hoaEnvAmt);
+
+  /* shrink: jar terisi, insulasi, checklist */
+  const jarAmt=track(t,[[0,0],[585,0],[596,1],[646,1],[656,0],[750,0]]);
+  jarG.visible=jarAmt>0.02;jarG.position.y=-9*(1-jarAmt);
+  const jarFill=track(t,[[0,0.08],[596,0.28],[615,0.72],[640,0.9],[650,0.92],[750,0.92]]);
+  jarCoins.scale.y=Math.max(0.05,jarFill*7.4);
+  jarCoins.position.y=0.4+jarFill*3.7;
+  const insulAmt=track(t,[[0,0],[612,0],[624,1],[648,1],[658,0],[750,0]]);
+  insulRolls.visible=insulAmt>0.02;insulRolls.position.y=-8*(1-insulAmt);
+  checkBoards.forEach((b,i)=>{
+    const amt=track(t,[[0,0],[650+i*4,0],[660+i*4,1],[700,1],[710,0],[750,0]]);
+    b.g.visible=amt>0.02;b.g.position.y=-13*(1-amt);
+    const chk=seg(t,662+i*13,668+i*13);
+    b.check.visible=chk>0.05;
+    b.check.scale.set(7*Math.max(0.05,chk),7*150/300*Math.max(0.05,chk),1);
+  });
+
+  /* marker kegagalan merah per bab + spot-it act 12 */
+  const spot=[[706,714],[714,722],[722,730],[730,738]];
+  const spotAmt=i=>t>=spot[i][0]&&t<spot[i][1]?seg(t,spot[i][0],spot[i][0]+1.6)*(1-seg(t,spot[i][1]-1.2,spot[i][1])):0;
+  setMarker(markers.attic,Math.max(track(t,[[0,0],[100,0],[112,1],[138,1],[148,0],[750,0]]),spotAmt(0)),t);
+  setMarker(markers.coil,Math.max(track(t,[[0,0],[130,0],[142,1],[156,1],[163,0],[750,0]]),spotAmt(1)),t);
+  setMarker(markers.sewer,Math.max(track(t,[[0,0],[152,0],[164,1],[182,1],[190,0],[750,0]]),spotAmt(2)),t);
+  setMarker(markers.pipe,Math.max(burstAmt>0.45?burstAmt:0,spotAmt(3)),t);
+  setMarker(markers.leak,track(t,[[0,0],[202,0],[214,1],[242,1],[252,0],[750,0]]),t);
+  const spotPos=[markers.attic.position,markers.coil.position,markers.sewer.position,markers.pipe.position];
+  spotNums.forEach((s,i)=>{
+    const a=spotAmt(i);
+    s.visible=a>0.05;
+    if(s.visible){s.position.set(spotPos[i].x+4.6,spotPos[i].y+3.2,spotPos[i].z+2);
+      const sc=6.5*a;s.scale.set(sc,sc*150/300,1);}
+  });
+
+  family.forEach(p=>{
+    p.visible=THUMB?p.userData.name==='dad':ai!==7;
+    p.userData.blob.visible=p.visible;
+    if(p.visible)posePerson(p,t);
+    if(THUMB&&p.userData.name==='dad'){p.position.set(6,0,23);p.rotation.set(0,0.5,0);p.scale.setScalar(1.08);}
+  });
+  if(THUMB){[atticLabel,hvacLabel,wifiLabel,boltLabel,waterLabel,sewerLabel,shieldLabel,
+    taxLab,hoaLab,jarLab,insulLab,shield].forEach(o=>o.visible=false);
+    rainParts.forEach(p=>p.visible=false);}
+  renderer.render(scene,camera);
+}
+
+/* ===== capture lokal: komposit WebGL + overlay (pola video 02) ===== */
+const capCanvas=document.createElement('canvas');capCanvas.width=VW;capCanvas.height=VH;
+const capCtx=capCanvas.getContext('2d');
+function roundRectPath(g,x,y,w,h,r){
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+}
+function drawOverlay(g,rawT){
+  const ov=overlayState(rawT);
+  g.textBaseline='alphabetic';
+  const bw=252,bh=76,bx=1920-40-bw,by=34;
+  g.fillStyle='#0f766e';roundRectPath(g,bx,by,bw,bh,16);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';g.font='900 25px Nunito, sans-serif';
+  g.fillText('HOW AMERICAN',bx+bw/2,by+32);g.fillText('HOMES WORK',bx+bw/2,by+62);
+  if(ov.hook){
+    g.textAlign='left';g.font=`900 ${ov.headlineSize}px Nunito, sans-serif`;
+    g.fillStyle='#17303a';g.fillText(ov.headline[0],56,56+ov.headlineSize*0.86);
+    const w2=g.measureText(ov.headline[1]).width;
+    g.fillStyle='#b91c2e';roundRectPath(g,48,56+ov.headlineSize+14,w2+36,ov.headlineSize+16,14);g.fill();
+    g.fillStyle='#fff';g.fillText(ov.headline[1],66,56+ov.headlineSize+14+ov.headlineSize*0.86);
+    if(ov.subline){
+      g.font='900 50px Nunito, sans-serif';
+      const sw=g.measureText(ov.subline).width;
+      g.fillStyle='rgba(255,255,255,.92)';roundRectPath(g,48,322,sw+44,72,16);g.fill();
+      g.fillStyle='#0f766e';g.fillText(ov.subline,70,322+52);
+    }
+  }else{
+    g.font='900 46px Nunito, sans-serif';
+    const words=ov.title.split(' ');const lines=[];let cur='';
+    words.forEach(w=>{const test=cur?cur+' '+w:w;
+      if(g.measureText(test).width>730&&cur){lines.push(cur);cur=w;}else cur=test;});
+    if(cur)lines.push(cur);
+    const cardH=64+lines.length*56+18;
+    g.fillStyle='rgba(255,255,255,.96)';
+    g.shadowColor='rgba(30,40,50,.22)';g.shadowBlur=22;g.shadowOffsetY=6;
+    roundRectPath(g,40,34,820,cardH,22);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.textAlign='left';g.font='900 26px Nunito, sans-serif';g.fillStyle='#0f766e';
+    g.fillText(ov.kicker,68,34+42);
+    g.font='900 46px Nunito, sans-serif';g.fillStyle='#1c2b33';
+    lines.forEach((ln,i)=>g.fillText(ln,68,34+64+52+i*56));
+  }
+  if(ov.concept){
+    g.font='900 36px Nunito, sans-serif';g.textAlign='left';
+    const cw=g.measureText(ov.concept).width+36;
+    g.fillStyle='rgba(255,255,255,.88)';roundRectPath(g,60,404,cw,56,14);g.fill();
+    g.fillStyle='#40545e';g.fillText(ov.concept,78,404+40);
+  }
+  if(ov.bignum){
+    g.font='900 72px Nunito, sans-serif';g.textAlign='left';
+    const bw2=g.measureText(ov.bignum).width+64;
+    g.fillStyle='#b91c2e';g.shadowColor='rgba(30,40,50,.30)';g.shadowBlur=26;g.shadowOffsetY=8;
+    roundRectPath(g,40,230,bw2,112,24);g.fill();
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0;
+    g.fillStyle='#fff';g.fillText(ov.bignum,72,230+80);
+  }
+  g.font='900 27px Nunito, sans-serif';g.textAlign='left';
+  const ew=g.measureText('Animated example — not financial advice').width+36;
+  g.fillStyle='rgba(255,255,255,.94)';roundRectPath(g,40,1080-112-48,ew,48,24);g.fill();
+  g.fillStyle='#8a4b12';g.fillText('Animated example — not financial advice',58,1080-112-16);
+  if(ov.source){
+    g.font='800 25px Nunito, sans-serif';
+    const sw=g.measureText(ov.source).width+32;
+    g.fillStyle='rgba(255,255,255,.90)';roundRectPath(g,1920-40-sw,126,sw,46,23);g.fill();
+    g.fillStyle='#40545e';g.textAlign='left';g.fillText(ov.source,1920-40-sw+16,126+31);
+  }
+  if(ov.legend){
+    const items=[['#2e8fe8','Water'],['#8a5a33','Sewer'],['#f7c948','Power'],['#ff7a1a','Heat'],['#29c7d6','Cold air'],['#e63946','Failure']];
+    g.font='800 25px Nunito, sans-serif';
+    g.fillStyle='rgba(255,255,255,.94)';roundRectPath(g,1920-40-560,1080-260,560,92,18);g.fill();
+    items.forEach((it,i)=>{
+      const x=1920-40-560+24+(i%3)*178,y=1080-260+38+Math.floor(i/3)*40;
+      g.fillStyle=it[0];g.beginPath();g.arc(x+10,y-8,10,0,Math.PI*2);g.fill();
+      g.fillStyle='#33454f';g.textAlign='left';g.fillText(it[1],x+28,y);
+    });
+  }
+  if(ov.subtitle){
+    g.font='800 40px Nunito, sans-serif';
+    const words=ov.subtitle.split(' ');const lines=[];let cur='';
+    words.forEach(w=>{const test=cur?cur+' '+w:w;
+      if(g.measureText(test).width>1420&&cur){lines.push(cur);cur=w;}else cur=test;});
+    if(cur)lines.push(cur);
+    const sw=Math.max(...lines.map(l=>g.measureText(l).width))+68;
+    const sh=lines.length*48+30;
+    g.fillStyle='rgba(15,35,45,.88)';
+    roundRectPath(g,(1920-sw)/2,1080-44-sh,sw,sh,32);g.fill();
+    g.fillStyle='#fff';g.textAlign='center';
+    lines.forEach((ln,i)=>g.fillText(ln,960,1080-44-sh+52+i*48));
+  }
+}
+window.__capture=function(t){
+  renderAt(t);
+  capCtx.setTransform(VW/1920,0,0,VW/1920,0,0);
+  capCtx.drawImage(canvas,0,0,1920,1080);
+  drawOverlay(capCtx,t);
+  return capCanvas.toDataURL('image/jpeg',0.92);
+};
+/* aset cutaway modular: sistem colour-coded bisa dinyalakan per episode */
+window.__cutaway={house,earth,systems:{water:waterPipeMat,sewer:sewerMat,heat:heatLayer,
+  hvac:{unit:hvacUnit,duct,coil},power:panelG,markers},stack:stackSegs,colors:SYS,
+  DESIGN,BOUNDS,renderAt};
+window.__seek=renderAt;window.__scene=scene;window.__camera=camera;window.__renderer=renderer;
+window.addEventListener('hf-seek',e=>{renderAt(e.detail.time);});
+const tl=gsap.timeline({paused:true});
+tl.to({},{duration:DUR},0);
+window.__timelines=window.__timelines||{};window.__timelines.main=tl;
+renderAt(0);
+window.__ready=true;
+</script>
+</body></html>
