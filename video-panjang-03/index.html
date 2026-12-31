@@ -602,11 +602,24 @@ for(let r=0;r<5;r++)for(let c=0;c<9;c++){
   gable.rotation.y=Math.PI/2;gable.position.x=gx;house.add(gable);
 });
 const fascia=box(frontRoof,HW+1.8,0.85,0.45,M.trim,0,-8.35,18.35);fascia.castShadow=false;
+/* revisi pitch: ridge cap + barge board miring + garis bayangan baris shingle
+   supaya bidang atap terbaca miring, bukan slab datar */
+const ridgeCap=cyl(frontRoof,0.55,0.55,HW+1.8,mat(0x8a3f2a,.9),0,0.28,0);
+ridgeCap.rotation.z=Math.PI/2;ridgeCap.castShadow=false;
+[-HW/2-0.85,HW/2+0.85].forEach(bx=>{
+  const barge=box(frontRoof,0.5,1.15,slopeLen+0.6,M.trim,bx,-4.3,9.25);
+  barge.rotation.x=slopeAng;barge.castShadow=false;
+});
+for(let r=0;r<5;r++){
+  const strip=box(frontRoof,HW+1.2,0.16,0.5,mat(0x6e3524,.95),0,-8.15+r*1.72,17.9-r*3.8);
+  strip.rotation.x=slopeAng;strip.castShadow=false;
+}
+const eaveTrim=box(frontRoof,HW+1.9,0.5,1.1,M.woodDark,0,-8.95,18.5);eaveTrim.castShadow=false;
 const heatLayer=new THREE.Mesh(new THREE.BoxGeometry(HW-2,3.6,26),
   new THREE.MeshStandardMaterial({color:SYS.heat,transparent:true,opacity:0.16,emissive:SYS.heat,emissiveIntensity:.7,depthWrite:false}));
 heatLayer.position.set(0,12.2,-1);heatLayer.castShadow=false;house.add(heatLayer);
 const atticLabel=textSprite('ATTIC HEAT',12,'#ffffff','rgba(255,122,26,.95)',64);
-atticLabel.position.set(-13,20.4,2);scene.add(atticLabel);
+atticLabel.position.set(12,21.2,2);scene.add(atticLabel);
 /* partikel panas naik dari attic */
 const heatParts=[];
 for(let i=0;i<22;i++){
@@ -631,7 +644,7 @@ for(let i=0;i<6;i++)box(coil,3.8,0.28,0.16,M.metal,0,-2.4+i*0.95,1.78);
 const coilDirt=box(coil,4.0,5.6,0.22,new THREE.MeshStandardMaterial({color:0x6b4a2a,transparent:true,opacity:0,roughness:1}),0,0,1.92);
 coilDirt.castShadow=false;
 const hvacLabel=textSprite('HVAC LOOP',11.5,'#ffffff','rgba(41,199,214,.95)',64);
-hvacLabel.position.set(29.5,8.6,4);scene.add(hvacLabel);
+hvacLabel.position.set(26.5,7.6,4);scene.add(hvacLabel);
 const airParts=[];
 for(let i=0;i<20;i++){
   const p=sph(scene,0.3,sysMat(SYS.cold,0.95),0,0,0);p.castShadow=false;
@@ -672,7 +685,7 @@ const shield=new THREE.Mesh(new THREE.SphereGeometry(33,36,18,0,Math.PI*2,0,Math
   new THREE.MeshStandardMaterial({color:0x2a9d8f,transparent:true,opacity:0,emissive:0x2a9d8f,emissiveIntensity:.35,side:THREE.DoubleSide,depthWrite:false}));
 shield.position.set(0,-0.5,0);shield.castShadow=false;scene.add(shield);
 const shieldLabel=textSprite('INSURANCE SHIELD',15,'#ffffff','rgba(42,157,143,.95)',60);
-shieldLabel.position.set(0,26.5,0);scene.add(shieldLabel);
+shieldLabel.position.set(10,24.6,0);scene.add(shieldLabel);
 
 /* ===== panel listrik/power KUNING ===== */
 const panelG=new THREE.Group();panelG.position.set(-22.5,5,5);house.add(panelG);
@@ -681,12 +694,12 @@ for(let i=0;i<4;i++)box(panelG,0.2,0.55,0.9,M.black,0.32,-1.4+i*0.95,0);
 tube(house,[[-22.3,7.4,5],[-16,8.5,2],[-6,8.5,0],[6,8.5,0],[16,8.2,3]],0.16,sysMat(SYS.power,0.7));
 tube(house,[[-22.3,3,5],[-20,1.2,9],[-14,1.2,12]],0.16,sysMat(SYS.power,0.7));
 const boltLabel=textSprite('POWER',7.5,'#5a4300','rgba(247,201,72,.97)',68);
-boltLabel.position.set(-22.5,9.6,5);scene.add(boltLabel);
+boltLabel.position.set(-18.5,11,5);scene.add(boltLabel);
 
 /* ===== meteran utilities + router/wifi + thermostat ===== */
 const meters=[];
 [['ELECTRIC',SYS.power],['WATER',SYS.water],['GAS',SYS.heat]].forEach((cfg,i)=>{
-  const g=new THREE.Group();g.position.set(-27.5+i*5.2,0,21);scene.add(g);
+  const g=new THREE.Group();g.position.set(-22+i*5.2,0,21);scene.add(g);
   cyl(g,0.16,0.2,3.4,M.black,0,0.8,0);
   box(g,3.2,3.8,1.1,mat(0xe8ecee,.5),0,4.2,0);
   const dial=cyl(g,1.05,1.05,0.24,M.white,0,4.7,0.62);dial.rotation.x=Math.PI/2;
@@ -809,7 +822,7 @@ const insulLab=textSprite('INSULATION',12,'#ffffff','rgba(210,110,150,.96)',60);
 insulLab.position.set(1.7,8.6,0);insulRolls.add(insulLab);
 const checkBoards=[];
 [['TAX APPEAL',0x3d6e9e],['SHOP INSURANCE',0x2a9d8f],['AUDIT INTERNET',0x9b5de5]].forEach((cfg,i)=>{
-  const g=new THREE.Group();g.position.set(-19+i*19,0,30);g.scale.setScalar(0.68);scene.add(g);
+  const g=new THREE.Group();g.position.set(-17+i*17,0,30);g.scale.setScalar(0.68);scene.add(g);
   box(g,11,14,0.6,M.white,0,7,0);
   box(g,11,2.2,0.7,mat(cfg[1],.7),0,12.9,0);
   for(let r=0;r<4;r++)box(g,8.4,0.55,0.2,mat(0xc8d2d8,.8),0,10.2-r*2.1,0.42).castShadow=false;
@@ -839,6 +852,7 @@ const markers={
   pipe:failMarker(new THREE.Vector3(20.5,8.6,-8),'BURST PIPE'),
   leak:failMarker(new THREE.Vector3(0,12.6,-6),'DUCT LEAK'),
 };
+markers.leak.userData.lab.position.x=-7;
 const spotNums=[1,2,3,4].map(n=>{
   const s=textSprite(String(n),6.5,'#ffffff','rgba(185,28,46,.97)',110);
   scene.add(s);return s;
@@ -1028,9 +1042,9 @@ const CAMKEYS=[
  [359,[-16,20,84],[-2,3,2]],[369,[14,26,92],[4,4,2]],[380,[30,20,74],[16,6,4]],
  [385,[24,16,62],[14,5,8]],
  [394,[30,12,52],[16,4,10]],[404,[6,20,72],[2,6,4]],[414,[36,22,78],[20,8,6]],
- [424,[18,26,92],[8,6,4]],[434,[34,20,80],[16,7,6]],[440,[0,34,142],[0,3,4]],
- [450,[-14,26,134],[-10,3,4]],[462,[14,26,134],[10,3,4]],[474,[0,38,148],[0,2,4]],
- [486,[-14,24,134],[-10,3,6]],[498,[14,24,134],[10,3,6]],[510,[0,32,138],[0,3,4]],
+ [424,[18,26,92],[8,6,4]],[434,[34,20,80],[16,7,6]],[440,[0,30,124],[0,3,4]],
+ [450,[-12,23,118],[-10,3,4]],[462,[12,23,118],[10,3,4]],[474,[0,33,128],[0,2,4]],
+ [486,[-12,21,118],[-10,3,6]],[498,[12,21,118],[10,3,6]],[510,[0,28,120],[0,3,4]],
  [520,[0,20,88],[0,4,8]],
  [530,[-14,14,70],[-4,4,14]],[542,[14,16,72],[8,5,12]],[554,[24,18,76],[14,6,10]],
  [566,[-10,22,88],[0,5,6]],[578,[18,20,82],[10,5,6]],[585,[30,16,66],[24,5,12]],
@@ -1138,7 +1152,7 @@ function renderAt(rawT){
     p.position.set(p.userData.x,p.userData.y+u*3.2,17.5+u*5);
     p.scale.setScalar(leakAmt*(0.5+u));
   });
-  setSprite(hvacLabel,(t>=124&&t<185)||(t>=185&&t<225),1);
+  setSprite(hvacLabel,(t>=124&&t<185)||(t>=185&&t<200),1);
 
   /* sewer clog + akar */
   const clogAmt=track(t,[[0,0.15],[144,0],[158,1],[185,0.85],[255,0.3],[705,0],[728,0],[732,1],[740,0.5],[750,0.4]]);
@@ -1176,13 +1190,13 @@ function renderAt(rawT){
   shield.visible=shieldAmt>0.02;
   shield.material.opacity=0.15*shieldAmt;
   shield.scale.setScalar(0.92+0.08*shieldAmt+0.012*pulse(t,1.1));
-  setSprite(shieldLabel,shieldAmt>0.4,shieldAmt);
+  setSprite(shieldLabel,ai===5&&shieldAmt>0.4,shieldAmt);
 
   /* meteran + lampu + wifi */
   const meterAmt=track(t,[[0,0.25],[185,0.4],[200,1],[255,0.7],[320,0.4],[440,0.4],[585,0.5],[650,0.4],[750,0.4]]);
   meters.forEach((m,i)=>{
     m.needle.rotation.z=-2.2+((t*(0.5+i*0.23)*meterAmt)%4.4);
-    m.g.visible=!THUMB&&(ai===0||ai===1||ai===3||ai===9);
+    m.g.visible=!THUMB&&(ai===1||ai===3);
   });
   lampShade.material.emissiveIntensity=0.25+0.85*track(t,[[0,0.4],[200,1],[240,1],[255,0.4],[750,0.5]]);
   const wifiAmt=track(t,[[0,0.3],[385,0.4],[398,1],[440,0.7],[650,0.5],[682,1],[705,0.5],[750,0.5]]);
@@ -1203,7 +1217,7 @@ function renderAt(rawT){
     const h=Math.max(0.01,s.h*grow);
     s.m.scale.y=h;s.m.position.y=accY+h/2;
     s.m.visible=grow>0.02;
-    setSprite(s.lab,grow>0.55&&(ai===0||ai===1||ai===6||ai===11),clamp(grow,0,1));
+    setSprite(s.lab,grow>0.55&&(ai===0||ai===1||(ai===6&&t>404)||(ai===11&&t>740)),clamp(grow,0,1));
     s.lab.position.y=accY+h/2;
     accY+=h;
   });
@@ -1218,9 +1232,9 @@ function renderAt(rawT){
   crossG.visible=mortOut>0.25&&t<95;
   crossG.position.set(mortgageSeg.position.x,mortgageSeg.position.y,0);
   crossG.scale.setScalar(clamp((mortOut-0.25)*2.2,0.01,1.15));
-  setSprite(stackTotalLab,ai===6&&t>408||ai===11,1);
+  setSprite(stackTotalLab,ai===6&&t>408||ai===11&&t>740,1);
   stackTotalLab.position.set(-1,accY+2.7,7.6);
-  stackG.visible=!THUMB&&(ai===0||ai===1||ai===6||ai===11);
+  stackG.visible=!THUMB&&(ai===0||ai===1||(ai===6&&t>400)||(ai===11&&t>740));
 
   /* act 8 rumah negara bagian + bar */
   const extAmt=track(t,[[0,0],[440,0],[456,1],[514,1],[526,0],[750,0]]);
@@ -1243,9 +1257,9 @@ function renderAt(rawT){
   setSprite(taxLab,taxAmt>0.5,taxAmt);
   lotRing.visible=taxAmt>0.05;
   lotRing.scale.setScalar(0.9+0.1*taxAmt);
-  const hoaAmt=track(t,[[0,0],[520,0],[534,1],[580,1],[592,0],[750,0]]);
+  const hoaAmt=track(t,[[0,0],[520,0],[534,1],[578,1],[586,0],[750,0]]);
   hoaG.visible=hoaAmt>0.02;hoaG.position.y=-10*(1-hoaAmt);
-  const hoaEnvAmt=track(t,[[0,0],[550,0],[564,1],[584,1],[594,0],[750,0]]);
+  const hoaEnvAmt=track(t,[[0,0],[550,0],[564,1],[578,1],[586,0],[750,0]]);
   hoaEnvelope.visible=hoaEnvAmt>0.02;
   hoaEnvelope.position.y=7.5+Math.sin(t*1.5)*0.6-(1-hoaEnvAmt)*8;
   hoaEnvelope.rotation.y=Math.sin(t*0.8)*0.25;
@@ -1257,7 +1271,7 @@ function renderAt(rawT){
   const jarFill=track(t,[[0,0.08],[596,0.28],[615,0.72],[640,0.9],[650,0.92],[750,0.92]]);
   jarCoins.scale.y=Math.max(0.05,jarFill*7.4);
   jarCoins.position.y=0.4+jarFill*3.7;
-  const insulAmt=track(t,[[0,0],[612,0],[624,1],[648,1],[658,0],[750,0]]);
+  const insulAmt=track(t,[[0,0],[612,0],[624,1],[640,1],[648,0],[750,0]]);
   insulRolls.visible=insulAmt>0.02;insulRolls.position.y=-8*(1-insulAmt);
   checkBoards.forEach((b,i)=>{
     const amt=track(t,[[0,0],[650+i*4,0],[660+i*4,1],[700,1],[710,0],[750,0]]);
