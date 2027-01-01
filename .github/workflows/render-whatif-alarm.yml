@@ -1,0 +1,50 @@
+name: Render WhatIf Alarm
+on:
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{shard: 0, start: 0, end: 126}, {shard: 1, start: 126, end: 253}, {shard: 2, start: 253, end: 379}, {shard: 3, start: 379, end: 505}, {shard: 4, start: 505, end: 632}, {shard: 5, start: 632, end: 758}, {shard: 6, start: 758, end: 884}, {shard: 7, start: 884, end: 1011}, {shard: 8, start: 1011, end: 1137}, {shard: 9, start: 1137, end: 1264}, {shard: 10, start: 1264, end: 1390}, {shard: 11, start: 1390, end: 1516}, {shard: 12, start: 1516, end: 1643}, {shard: 13, start: 1643, end: 1769}, {shard: 14, start: 1769, end: 1895}, {shard: 15, start: 1895, end: 2022}, {shard: 16, start: 2022, end: 2148}, {shard: 17, start: 2148, end: 2274}, {shard: 18, start: 2274, end: 2401}, {shard: 19, start: 2401, end: 2527}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright + Chromium
+        working-directory: whatif-alarm
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Render shard
+        working-directory: whatif-alarm
+        run: node render.mjs frames ${{ matrix.start }} ${{ matrix.end }} frames
+      - name: Encode segment
+        working-directory: whatif-alarm
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -y -framerate 30 -start_number ${{ matrix.start }} -i frames/%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 18 -preset medium seg-${{ matrix.shard }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.shard }}
+          path: whatif-alarm/seg-${{ matrix.shard }}.mp4
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seg-*
+          merge-multiple: true
+      - name: Concat
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          for i in $(seq 0 19); do echo "file 'seg-$i.mp4'" >> list.txt; done
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy whatif-alarm-senyap.mp4
+          ffprobe -v error -show_entries format=duration -show_entries stream=width,height,r_frame_rate -of default=noprint_wrappers=1 whatif-alarm-senyap.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasil-whatif-alarm
+          path: whatif-alarm-senyap.mp4
