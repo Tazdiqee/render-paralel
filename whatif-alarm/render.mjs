@@ -1,7 +1,7 @@
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 import { chromium } from "playwright";
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
-const mime = {".html":"text/html",".js":"text/javascript"};
+const mime = {".html":"text/html",".js":"text/javascript",".ttf":"font/ttf"};
 const server = http.createServer((req,res)=>{
   const rel = decodeURIComponent(req.url.split("?")[0] === "/" ? "src/index.html" : req.url.split("?")[0].replace(/^\//,""));
   fs.readFile(path.join(ROOT, rel),(e,d)=>{ if(e){res.writeHead(404);res.end();} else {res.writeHead(200,{"Content-Type":mime[path.extname(rel)]||"application/octet-stream"});res.end(d);} });
